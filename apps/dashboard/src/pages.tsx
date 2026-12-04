@@ -641,6 +641,8 @@ export function Applications({
 type Developer = {
   id: string;
   email: string;
+  role: "ADMIN" | "DEVELOPER";
+  manageable: boolean;
   status: "ACTIVE" | "SUSPENDED" | "DELETED";
   createdAt: string;
   mustChangePassword: boolean;
@@ -653,7 +655,7 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
     row?: Developer;
   }>();
   const [busy, setBusy] = useState(false);
-  const data = useData<Pager & { rows: Developer[] }>(
+  const data = useData<Pager & { rows: Developer[]; canManageAdmins: boolean }>(
     "developers?" +
       new URLSearchParams({ page: String(query.page), q: query.q }),
     revision,
@@ -668,6 +670,7 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
         await api("developers", "POST", {
           email: input.get("email"),
           password: input.get("password"),
+          role: input.get("role") ?? "DEVELOPER",
         });
       else if (dialog.row)
         await api(
@@ -715,7 +718,7 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
           onClick={() => setDialog({ action: "create" })}
         >
           <Plus size={17} aria-hidden />
-          {t.create}
+          {t.createAccount}
         </button>
       </div>
       {data.failed ? (
@@ -725,13 +728,21 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
       ) : (
         <article className="panel">
           <Table
-            columns={[t.email, t.status, t.created, t.action]}
+            columns={[t.email, t.role, t.status, t.created, t.action]}
             empty={t.noDevelopers}
             rows={data.data.rows.map((row) => [
               <bdi key="email">{row.email}</bdi>,
+              row.role === "ADMIN" ? t.administrator : t.developer,
               status(row.status, t),
               date(row.createdAt, locale),
-              row.status !== "DELETED" && (
+              row.manageable && row.status === "DELETED" ? (
+                <button
+                  className="outline"
+                  onClick={() => setDialog({ action: "create", row })}
+                >
+                  {t.restoreAccount}
+                </button>
+              ) : row.manageable && row.status !== "DELETED" ? (
                 <div className="app-actions" key="actions">
                   {(
                     [
@@ -749,7 +760,7 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
                     </button>
                   ))}
                 </div>
-              ),
+              ) : null,
             ])}
           />
           <Pagination
@@ -761,7 +772,13 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
       )}
       {dialog && (
         <Dialog
-          title={t[dialog.action]}
+          title={
+            dialog.action === "create"
+              ? dialog.row
+                ? t.restoreAccount
+                : t.createAccount
+              : t[dialog.action]
+          }
           closeLabel={t.close}
           close={() => setDialog(undefined)}
         >
@@ -772,9 +789,32 @@ export function Developers({ t, locale, revision, retry, notify }: ActionPage) {
               </p>
             )}
             {dialog.action === "create" && (
-              <Field label={t.email}>
-                <input name="email" type="email" autoComplete="off" required />
-              </Field>
+              <>
+                <Field label={t.email}>
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="off"
+                    defaultValue={dialog.row?.email}
+                    readOnly={!!dialog.row}
+                    required
+                  />
+                </Field>
+                <Field label={t.role}>
+                  <select
+                    name="role"
+                    defaultValue={dialog.row?.role ?? "DEVELOPER"}
+                  >
+                    {(!dialog.row || dialog.row.role === "DEVELOPER") && (
+                      <option value="DEVELOPER">{t.developer}</option>
+                    )}
+                    {data.data?.canManageAdmins &&
+                      (!dialog.row || dialog.row.role === "ADMIN") && (
+                        <option value="ADMIN">{t.administrator}</option>
+                      )}
+                  </select>
+                </Field>
+              </>
             )}
             {(dialog.action === "create" || dialog.action === "reset") && (
               <Field label={t.temporary}>
