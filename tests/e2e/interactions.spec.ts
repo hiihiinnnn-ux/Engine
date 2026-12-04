@@ -1,0 +1,177 @@
+import { expect, test, type Page } from "@playwright/test";
+import { DEMO_PASSWORD } from "../support/fixture";
+
+async function navigate(page: Page, section: string, mobile: boolean) {
+  if (mobile)
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("link", { name: section, exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: section, exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign out", exact: true }),
+  ).toBeVisible();
+}
+
+test("motion, chart tooltips, copy feedback and route transitions work across input modes", async ({
+  page,
+  context,
+  browserName,
+  isMobile,
+}) => {
+  if (browserName === "chromium") {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  }
+  await page.route(
+    "**/api/control/analytics?scope=overview**",
+    async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...data,
+          summary: { ...data.summary, _count: 487 },
+          chart: [
+            { day: "2026-12-02", requests: "12", cost: "12000000" },
+            { day: "2026-12-03", requests: "27", cost: "27000000" },
+          ],
+        },
+      });
+    },
+  );
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.getByLabel("اللغة", { exact: true }).selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByLabel("Email", { exact: true }).fill("admin@fixture.test");
+  await page.getByLabel("Password", { exact: true }).fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const counter = page
+    .locator(".metric-number-current")
+    .filter({ hasText: /^487$/ });
+  await expect(counter).toBeVisible();
+  await expect(
+    page.getByRole("progressbar", { name: "Budget" }),
+  ).toBeAttached();
+
+  const bars = page.getByRole("group", {
+    name: "Usage over time",
+    exact: true,
+  });
+  const first = bars.getByRole("button").first();
+  const tooltip = page.locator(".chart-tooltip");
+  if (isMobile) {
+    await first.tap();
+    await expect(tooltip).toContainText("12");
+    await first.tap();
+    await expect(tooltip).toHaveCount(0);
+    expect(
+      (
+        await page
+          .getByRole("button", { name: "Menu", exact: true })
+          .boundingBox()
+      )?.height,
+    ).toBeGreaterThanOrEqual(44);
+  } else {
+    const metric = counter.locator("xpath=ancestor::article");
+    await metric.hover();
+    await expect
+      .poll(() =>
+        metric.evaluate(
+          (node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m42,
+        ),
+      )
+      .toBeLessThan(-2);
+    await first.hover();
+    await expect(tooltip).toContainText("12");
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toHaveCount(0);
+    await first.press("End");
+    await expect(bars.getByRole("button").last()).toBeFocused();
+    await expect(tooltip).toContainText("27");
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toHaveCount(0);
+  }
+
+  await navigate(page, "Settings", isMobile);
+  await navigate(page, "Team Management", isMobile);
+  await navigate(page, "Audit log", isMobile);
+  await navigate(page, "Mini applications", isMobile);
+  let release = () => {};
+  const syncing = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/control/applications/sync", async (route) => {
+    await syncing;
+    await route.continue();
+  });
+  try {
+    await page
+      .getByRole("button", { name: "Sync applications", exact: true })
+      .click();
+    await expect(page.locator(".sync-icon")).toHaveAttribute(
+      "data-syncing",
+      "true",
+    );
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("heading", { name: "Alsaf Lab", exact: true }),
+  ).toBeVisible();
+  await navigate(page, "API Keys", isMobile);
+  const snippet = page.getByRole("button", {
+    name: "Copy integration example",
+    exact: true,
+  });
+  await snippet.click();
+  await expect(snippet).toHaveAttribute("data-copy-state", "copied");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Integration example copied" }),
+  ).toBeVisible();
+  const lab = page.locator(".app-card").filter({
+    has: page.getByRole("heading", { name: "Alsaf Lab", exact: true }),
+  });
+  const generate = lab.getByRole("button", {
+    name: "Generate key",
+    exact: true,
+  });
+  if (await generate.isVisible()) {
+    await generate.click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Confirm", exact: true })
+      .click();
+  }
+  const copyKey = lab.getByRole("button", { name: "Copy", exact: true });
+  await copyKey.click();
+  await expect(copyKey).toHaveAttribute("data-copy-state", "copied");
+  await navigate(page, "Analytics", isMobile);
+  await navigate(page, "Overview", isMobile);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("reduced motion preserves visible keyboard focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByLabel("اللغة", { exact: true }).selectOption("en");
+  const email = page.getByLabel("Email", { exact: true });
+  await email.press("Tab");
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(password).toBeFocused();
+  await expect(password).toHaveCSS("outline-style", "solid");
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toHaveCSS("transition-duration", "0s");
+});

@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Copy as CopyIcon,
+  Check,
   Eye,
   ExternalLink,
 } from "lucide-react";
@@ -69,7 +70,9 @@ const statusLabels = {
   DELETED: "deleted",
 } as const;
 const status = (code: keyof typeof statusLabels, t: Copy) => (
-  <Pill good={code === "ACTIVE"}>{t[statusLabels[code]]}</Pill>
+  <Pill key={code} good={code === "ACTIVE"}>
+    {t[statusLabels[code]]}
+  </Pill>
 );
 
 export function Overview(props: Base) {
@@ -80,7 +83,7 @@ export function Overview(props: Base) {
     revision,
   );
   if (data.failed) return <Failure t={t} retry={retry} />;
-  if (!data.data) return <Loading t={t} />;
+  if (!data.data) return <Loading t={t} cards />;
   return (
     <>
       <MetricCards {...props} data={data.data} overview />
@@ -171,7 +174,7 @@ function AnalyticsFilters(props: Base & { selected: string }) {
       {data.failed ? (
         <Failure t={t} retry={retry} />
       ) : !data.data ? (
-        <Loading t={t} />
+        <Loading t={t} cards />
       ) : (
         <>
           <MetricCards {...props} data={data.data} />
@@ -194,15 +197,41 @@ export function Applications({
   retry,
   viewer,
   notify,
-}: ActionPage) {
+  keysOnly = false,
+}: ActionPage & { keysOnly?: boolean }) {
   const data = useData<AppsData>("applications", revision);
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState<{ id: string }>();
   const [dialog, setDialog] = useState<{
     kind: "edit" | "reveal" | "generate" | "rotate" | "revoke";
     item: MiniApp;
     value?: string;
   }>();
   const admin = viewer.role === "ADMIN";
+  const snippet = [
+    'curl --no-buffer "$ALSAF_ENGINE_URL/v1/chat/completions" ' + "\\",
+    '  -H "Authorization: Bearer $MINI_APP_ENGINE_KEY" ' + "\\",
+    "  -H 'Content-Type: application/json' " + "\\",
+    '  -d \'{"app_id":"YOUR_APP_ID","user_id":"YOUR_USER_ID","messages":[{"role":"user","content":"Hello"}],"stream":true}\'',
+  ].join("\n");
+  useEffect(() => {
+    if (!copyFeedback) return;
+    const timer = setTimeout(() => setCopyFeedback(undefined), 2200);
+    return () => clearTimeout(timer);
+  }, [copyFeedback]);
+  const copied = (id: string, text: string) => {
+    setCopyFeedback({ id });
+    notify(text);
+  };
+  async function copySnippet() {
+    try {
+      await navigator.clipboard.writeText(snippet);
+      copied("snippet", t.snippetCopied);
+    } catch {
+      notify(t.clipboardFailed, true);
+    }
+  }
   const endpoint = (item: MiniApp) =>
     "applications/" + encodeURIComponent(item.id);
   async function perform(task: () => Promise<void>) {
@@ -215,22 +244,28 @@ export function Applications({
       setBusy(false);
     }
   }
-  const sync = () =>
-    perform(async () => {
-      const counts = await api<{
-        added: number;
-        updated: number;
-        disabled: number;
-      }>("applications/sync", "POST");
-      notify(
-        [
-          t.added + " " + counts.added,
-          t.updated + " " + counts.updated,
-          t.disabled + " " + counts.disabled,
-        ].join(" · "),
-      );
-      retry();
-    });
+  async function sync() {
+    setSyncing(true);
+    try {
+      await perform(async () => {
+        const counts = await api<{
+          added: number;
+          updated: number;
+          disabled: number;
+        }>("applications/sync", "POST");
+        notify(
+          [
+            t.added + " " + counts.added,
+            t.updated + " " + counts.updated,
+            t.disabled + " " + counts.disabled,
+          ].join(" · "),
+        );
+        retry();
+      });
+    } finally {
+      setSyncing(false);
+    }
+  }
   const readKey = (item: MiniApp, action: "reveal" | "copy") =>
     perform(async () => {
       if (action === "reveal") {
@@ -255,14 +290,14 @@ export function Applications({
             }),
           ])
           .then(
-            () => notify(t.copied),
+            () => copied("key:" + item.id, t.copied),
             () => notify(t.clipboardFailed, true),
           );
         await secret;
       } else {
         const { key } = await secret;
         await navigator.clipboard.writeText(key).then(
-          () => notify(t.copied),
+          () => copied("key:" + item.id, t.copied),
           () => notify(t.clipboardFailed, true),
         );
       }
@@ -284,10 +319,36 @@ export function Applications({
     });
   }
   if (data.failed) return <Failure t={t} retry={retry} />;
-  if (!data.data) return <Loading t={t} />;
+  if (!data.data) return <Loading t={t} cards />;
   return (
     <>
-      <div className="panel row health">
+      {keysOnly && (
+        <section className="panel">
+          <div className="row">
+            <h2>{t.snippet}</h2>
+            <button
+              type="button"
+              className="outline"
+              aria-label={t.copySnippet}
+              data-copy-state={
+                copyFeedback?.id === "snippet" ? "copied" : undefined
+              }
+              onClick={copySnippet}
+            >
+              {copyFeedback?.id === "snippet" ? (
+                <Check size={15} aria-hidden />
+              ) : (
+                <CopyIcon size={15} aria-hidden />
+              )}
+              {copyFeedback?.id === "snippet" ? t.snippetCopied : t.copySnippet}
+            </button>
+          </div>
+          <pre className="snippet-code" dir="ltr">
+            <code>{snippet}</code>
+          </pre>
+        </section>
+      )}
+      <div className="panel row health" aria-busy={syncing}>
         <div>
           <h2>{t.lastSync}</h2>
           <span>
@@ -298,13 +359,23 @@ export function Applications({
         </div>
         {admin && (
           <button disabled={busy} className="primary" onClick={sync}>
-            <RefreshCw size={16} aria-hidden />
+            <RefreshCw
+              size={16}
+              className="sync-icon"
+              data-syncing={syncing}
+              aria-hidden
+            />
             {t.sync}
           </button>
         )}
       </div>
+      {syncing && (
+        <span role="status" className="sr-only">
+          {t.syncing}
+        </span>
+      )}
       {data.data.apps.length ? (
-        <div className="apps-grid">
+        <div className="apps-grid page-data">
           {data.data.apps.map((item) => {
             const key = item.apiKeys[0];
             return (
@@ -404,10 +475,22 @@ export function Applications({
                       <button
                         className="outline"
                         disabled={busy}
+                        aria-label={t.copy}
+                        data-copy-state={
+                          copyFeedback?.id === "key:" + item.id
+                            ? "copied"
+                            : undefined
+                        }
                         onClick={() => readKey(item, "copy")}
                       >
-                        <CopyIcon size={15} aria-hidden />
-                        {t.copy}
+                        {copyFeedback?.id === "key:" + item.id ? (
+                          <Check size={15} aria-hidden />
+                        ) : (
+                          <CopyIcon size={15} aria-hidden />
+                        )}
+                        {copyFeedback?.id === "key:" + item.id
+                          ? t.copied
+                          : t.copy}
                       </button>
                     </>
                   )}

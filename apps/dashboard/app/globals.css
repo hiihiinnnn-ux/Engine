@@ -141,17 +141,6 @@ a,
 select {
   touch-action: manipulation;
 }
-button,
-a {
-  transition:
-    background-color 0.17s ease,
-    color 0.17s ease,
-    transform 0.17s ease;
-}
-button:active,
-.button-link:active {
-  transform: scale(0.98);
-}
 button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -201,17 +190,12 @@ button,
   color: #fff;
   border: 1px solid transparent;
 }
-.primary:hover {
-  filter: brightness(1.12);
-}
 .outline,
 .icon-button {
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--stroke);
 }
-.outline:hover,
-.icon-button:hover,
 .icon-button[aria-pressed="true"] {
   background: var(--active-bg);
   color: var(--active-ink);
@@ -291,7 +275,6 @@ button,
   color: var(--muted);
   font-weight: 500;
 }
-.sidebar nav a:hover,
 .sidebar nav a[aria-current="page"] {
   background: var(--active-bg);
   color: var(--active-ink);
@@ -371,7 +354,6 @@ button,
   gap: 17px;
   max-width: 1600px;
   padding: clamp(17px, 3vw, 40px);
-  animation: enter 0.2s ease both;
 }
 .page-heading {
   margin-bottom: 5px;
@@ -796,16 +778,6 @@ tr:last-child td {
 }
 .signin-card .outline {
   margin-top: 10px;
-}
-@keyframes enter {
-  from {
-    opacity: 0.5;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 @keyframes pulse {
   from {

@@ -1,6 +1,7 @@
 export const sections = [
   "overview",
   "applications",
+  "api-keys",
   "analytics",
   "developers",
   "audit",
@@ -12,8 +13,9 @@ export const dictionary = {
   ar: {
     overview: "نظرة عامة",
     applications: "التطبيقات المصغّرة",
+    "api-keys": "مفاتيح API",
     analytics: "الإحصائيات",
-    developers: "المطوّرون",
+    developers: "إدارة الفريق",
     audit: "سجل العمليات",
     settings: "الإعدادات",
     brand: "محرّك الذكاء الاصطناعي",
@@ -28,6 +30,7 @@ export const dictionary = {
     overviewIntro: "تابع الاستهلاك والأداء وحالة المحرّك خلال الشهر الحالي.",
     applicationsIntro:
       "أدِر صلاحيات الوصول والمفاتيح وحدود الاستخدام لكل تطبيق.",
+    "api-keysIntro": "أدِر مفاتيح التطبيقات المصغّرة وانسخ مثال الربط بخادمك.",
     analyticsIntro: "استكشف طلبات المحرّك والكلفة والأداء حسب التطبيق والفترة.",
     developersIntro: "أدِر حسابات المطوّرين وصلاحية الوصول إلى لوحة التحكّم.",
     auditIntro: "راجع العمليات الحسّاسة ومن نفّذها ونتائجها.",
@@ -75,6 +78,7 @@ export const dictionary = {
     close: "إغلاق",
     loading: "جارٍ التحميل…",
     sync: "مزامنة التطبيقات",
+    syncing: "جارٍ مزامنة التطبيقات…",
     lastSync: "آخر مزامنة ناجحة",
     never: "لم تتم بعد",
     added: "أضيف",
@@ -90,6 +94,9 @@ export const dictionary = {
     reveal: "إظهار",
     copy: "نسخ",
     copied: "نُسخ المفتاح",
+    snippet: "مثال ربط الخادم",
+    copySnippet: "نسخ مثال الربط",
+    snippetCopied: "نُسخ مثال الربط",
     edit: "تعديل",
     inspect: "عرض الاستهلاك",
     appDaily: "حد التطبيق اليومي",
@@ -153,8 +160,9 @@ export const dictionary = {
   en: {
     overview: "Overview",
     applications: "Mini applications",
+    "api-keys": "API Keys",
     analytics: "Analytics",
-    developers: "Developers",
+    developers: "Team Management",
     audit: "Audit log",
     settings: "Settings",
     brand: "Alsaf AI Engine",
@@ -170,6 +178,8 @@ export const dictionary = {
       "Track usage, performance, and engine availability for the current month.",
     applicationsIntro:
       "Manage access, keys, and usage limits for each application.",
+    "api-keysIntro":
+      "Manage application keys and copy a server integration example.",
     analyticsIntro:
       "Explore requests, costs, and performance by application and date.",
     developersIntro:
@@ -220,6 +230,7 @@ export const dictionary = {
     close: "Close",
     loading: "Loading…",
     sync: "Sync applications",
+    syncing: "Syncing applications…",
     lastSync: "Last successful sync",
     never: "Never",
     added: "Added",
@@ -235,6 +246,9 @@ export const dictionary = {
     reveal: "Reveal",
     copy: "Copy",
     copied: "Key copied",
+    snippet: "Server integration example",
+    copySnippet: "Copy integration example",
+    snippetCopied: "Integration example copied",
     edit: "Edit",
     inspect: "View usage",
     appDaily: "Daily application limit",

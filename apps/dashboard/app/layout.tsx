@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Console } from "../src/console";
 import "./globals.css";
+import "./motion.css";
 
 export const metadata: Metadata = {
   title: "Alsaf AI Engine",
@@ -13,7 +15,9 @@ export default function Layout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <Console>{children}</Console>
+      </body>
     </html>
   );
 }

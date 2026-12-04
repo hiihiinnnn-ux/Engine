@@ -16,16 +16,26 @@ import {
   Coins,
   Gauge,
   Zap,
+  KeyRound,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Pill, Table } from "../../../packages/ui/src/primitives";
 import { api, RequestError } from "./api";
 import type { Copy, Section } from "./copy";
 import type { Language } from "./copy";
+import { UsageChart } from "./usage-chart";
 
 export const icons = {
   overview: LayoutDashboard,
   applications: Boxes,
+  "api-keys": KeyRound,
   analytics: ChartNoAxesCombined,
   developers: Users,
   audit: ListChecks,
@@ -251,12 +261,17 @@ export function PasswordForm({
   );
 }
 
-export function Loading({ t }: { t: Copy }) {
+export function Loading({ t, cards = false }: { t: Copy; cards?: boolean }) {
   return (
     <div className="data-loading" aria-busy="true" aria-label={t.loading}>
-      {[1, 2, 3].map((item) => (
-        <div className="skeleton" key={item} />
-      ))}
+      <div
+        className={cards ? "skeleton-cards" : "data-loading"}
+        aria-hidden="true"
+      >
+        {[1, 2, 3, 4].map((item) => (
+          <div className="skeleton" key={item} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -354,6 +369,66 @@ export type AnalyticsData = Pager & {
   };
 };
 
+function CountUp({
+  value,
+  locale,
+  currency = false,
+}: {
+  value: number;
+  locale: Language;
+  currency?: boolean;
+}) {
+  const visual = useRef<HTMLSpanElement>(null);
+  const end = currency ? usd(String(value), locale) : num(value, locale);
+  useEffect(() => {
+    const node = visual.current;
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    if (!node) return;
+    node.textContent = end;
+    if (!Number.isFinite(value) || !value || preference.matches) return;
+    const formatter = new Intl.NumberFormat(
+      locale,
+      currency
+        ? {
+            style: "currency",
+            currency: "USD",
+            maximumFractionDigits: 2,
+          }
+        : { maximumFractionDigits: 0 },
+    );
+    const target = currency ? value / 1e12 : value;
+    const started = performance.now();
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      node.textContent = end;
+    };
+    const tick = (now: number) => {
+      const progress = Math.max(0, Math.min(1, (now - started) / 220));
+      node.textContent = formatter.format(target * (1 - (1 - progress) ** 3));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    node.textContent = formatter.format(0);
+    frame = requestAnimationFrame(tick);
+    preference.addEventListener("change", stop);
+    return () => {
+      cancelAnimationFrame(frame);
+      preference.removeEventListener("change", stop);
+    };
+  }, [currency, end, locale, value]);
+  return (
+    <>
+      <span className="metric-number" aria-hidden="true">
+        <span>{end}</span>
+        <span className="metric-number-current" ref={visual}>
+          {end}
+        </span>
+      </span>
+      <span className="sr-only">{end}</span>
+    </>
+  );
+}
+
 export function MetricCards({
   data,
   t,
@@ -367,6 +442,7 @@ export function MetricCards({
   const ratio = data.summary._count
     ? ((100 * data.failures) / data.summary._count).toFixed(1) + "%"
     : "—";
+  const budgetPercent = Math.min(100, data.budget.utilization);
   return (
     <div className="metric-grid">
       {overview && (
@@ -377,12 +453,26 @@ export function MetricCards({
               <Coins size={19} aria-hidden />
             </span>
           </div>
-          <strong>{usd(data.budget.spent, locale)}</strong>
-          <progress
-            value={Math.min(100, data.budget.utilization)}
-            max={100}
-            aria-label={t.budget}
-          />
+          <strong>
+            <CountUp
+              value={Number(data.budget.spent)}
+              locale={locale}
+              currency
+            />
+          </strong>
+          <div className="budget-track">
+            <progress
+              className="sr-only"
+              value={budgetPercent}
+              max={100}
+              aria-label={t.budget}
+            />
+            <span
+              className="budget-fill"
+              aria-hidden="true"
+              style={{ "--budget-value": budgetPercent / 100 } as CSSProperties}
+            />
+          </div>
           <div className="row">
             <span>
               {usd(data.budget.limit, locale)} · {t.budget}
@@ -407,7 +497,9 @@ export function MetricCards({
             <Activity size={19} aria-hidden />
           </span>
         </div>
-        <strong>{num(data.summary._count, locale)}</strong>
+        <strong>
+          <CountUp value={data.summary._count} locale={locale} />
+        </strong>
         <small>
           {t.successful} {num(data.summary._count - data.failures, locale)} ·{" "}
           {t.failures} {num(data.failures, locale)} ({ratio})
@@ -436,8 +528,12 @@ export function MetricCards({
           </span>
         </div>
         <strong>
-          {num(data.summary._sum.inputTokens ?? 0, locale)} <span>/</span>{" "}
-          {num(data.summary._sum.outputTokens ?? 0, locale)}
+          <CountUp value={data.summary._sum.inputTokens ?? 0} locale={locale} />{" "}
+          <span>/</span>{" "}
+          <CountUp
+            value={data.summary._sum.outputTokens ?? 0}
+            locale={locale}
+          />
         </strong>
         <small>
           {t.pending} {num(data.pending, locale)}
@@ -460,34 +556,16 @@ export function Usage({ data, t, locale }: Present & { data: AnalyticsData }) {
       <article className="panel chart">
         <h2>{t.usage}</h2>
         {data.chart.length ? (
-          <div className="bars" role="list" aria-label={t.usage}>
-            {data.chart.map((point) => (
-              <div
-                role="listitem"
-                className="bar-item"
-                key={point.day}
-                title={
-                  point.day +
-                  " · " +
-                  point.requests +
-                  " · " +
-                  usd(point.cost, locale, true)
-                }
-              >
-                <div className="bar-track">
-                  <div
-                    className="bar"
-                    style={{
-                      height: (Number(point.requests) / maximum) * 100 + "%",
-                    }}
-                  />
-                </div>
-                <time dateTime={point.day} dir="ltr">
-                  {point.day.slice(5)}
-                </time>
-              </div>
-            ))}
-          </div>
+          <UsageChart
+            key={data.chart[0].day + data.chart.at(-1)?.day}
+            label={t.usage}
+            locale={locale}
+            points={data.chart.map((point) => ({
+              day: point.day,
+              height: (Number(point.requests) / maximum) * 100,
+              description: `${point.day} · ${t.requests} ${num(point.requests, locale)} · ${t.cost} ${usd(point.cost, locale, true)}`,
+            }))}
+          />
         ) : (
           <div className="empty chart-empty">
             <ChartNoAxesCombined size={24} aria-hidden />
@@ -590,7 +668,9 @@ export function Health({ data, t }: { data: AnalyticsData; t: Copy }) {
       <div className="row-inline">
         <ArrowLeftRight size={18} aria-hidden />
         <span>{t.health}</span>
-        <Pill good={data.ready}>{data.ready ? t.ready : t.unavailable}</Pill>
+        <Pill key={String(data.ready)} good={data.ready}>
+          {data.ready ? t.ready : t.unavailable}
+        </Pill>
       </div>
       <div className="row-inline">
         <span>{t.model}</span>

@@ -98,7 +98,7 @@ test("developer cannot access admin controls and temporary password accounts can
 }) => {
   await english(page);
   await login(page);
-  await page.getByRole("link", { name: "Developers" }).click();
+  await page.getByRole("link", { name: "Team Management" }).click();
   await page.getByRole("button", { name: "Create developer" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Email").fill("browser-new@fixture.test");
@@ -123,9 +123,9 @@ test("developer cannot access admin controls and temporary password accounts can
   await expect(
     separate.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
-  await expect(separate.getByRole("link", { name: "Developers" })).toHaveCount(
-    0,
-  );
+  await expect(
+    separate.getByRole("link", { name: "Team Management" }),
+  ).toHaveCount(0);
   await expect(separate.getByRole("link", { name: "Audit log" })).toHaveCount(
     0,
   );

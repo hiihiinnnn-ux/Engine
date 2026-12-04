@@ -1,0 +1,306 @@
+:root {
+  --quick: 140ms;
+  --settle: 210ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-lift: cubic-bezier(0.2, 0.85, 0.35, 1.12);
+  --accent-border: color-mix(in srgb, var(--accent) 42%, var(--stroke));
+  --lift-shadow: 0 8px 23px
+    color-mix(in srgb, var(--saff-deep-ink) 13%, transparent);
+  --press-ring: inset 0 0 0 2px
+    color-mix(in srgb, var(--accent) 34%, transparent);
+}
+:root[data-theme="dark"] {
+  --lift-shadow: 0 8px 23px #050c2166;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --lift-shadow: 0 8px 23px #050c2166;
+  }
+}
+
+:where(button, a, input, select, textarea, .checkbox) {
+  -webkit-tap-highlight-color: color-mix(
+    in srgb,
+    var(--accent) 20%,
+    transparent
+  );
+  transition:
+    background-color var(--quick) ease-out,
+    border-color var(--quick) ease-out,
+    box-shadow var(--quick) ease-out,
+    color var(--quick) ease-out,
+    transform var(--settle) var(--ease-lift);
+}
+:where(button, a.button-link, .sidebar nav a, select):not(:disabled):active {
+  transform: scale(0.98);
+  box-shadow: var(--press-ring);
+  transition-duration: 0ms;
+}
+.panel {
+  transition:
+    transform var(--settle) var(--ease-lift),
+    border-color var(--quick) ease-out,
+    box-shadow var(--settle) ease-out;
+}
+.app-card:focus-within {
+  border-color: var(--accent-border);
+}
+tbody td {
+  transition: background-color var(--quick) ease-out;
+}
+tbody tr:focus-within td {
+  background-color: color-mix(in srgb, var(--active-bg) 66%, var(--surface));
+}
+:where(button, .button-link, .sidebar nav a) > svg,
+.metric-icon > svg {
+  transition: transform var(--settle) var(--ease-lift);
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(.metric-grid .panel, .app-card, .settings-grid > .panel):hover {
+    transform: translateY(-3px);
+    border-color: var(--accent-border);
+    box-shadow: var(--lift-shadow);
+  }
+  .app-card:hover {
+    transform: translateY(-3px) scale(1.015);
+  }
+  :where(button.primary, a.primary):not(:disabled):hover {
+    background: color-mix(in srgb, var(--solid) 90%, var(--accent));
+    border-color: var(--accent-border);
+    box-shadow: var(--lift-shadow);
+  }
+  :where(
+      button.outline,
+      button.icon-button,
+      a.outline,
+      select,
+      input,
+      textarea
+    ):not(:disabled):hover {
+    border-color: var(--accent-border);
+  }
+  :where(button.outline, button.icon-button, a.outline):not(:disabled):hover {
+    background: var(--active-bg);
+    color: var(--active-ink);
+    box-shadow: var(--lift-shadow);
+  }
+  button.danger:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--warn) 40%, var(--stroke));
+  }
+  .sidebar nav a:hover {
+    background: var(--active-bg);
+    color: var(--active-ink);
+  }
+  :where(button, .button-link, .sidebar nav a):not(:disabled):hover > svg,
+  .metric-grid .panel:hover .metric-icon > svg {
+    transform: translateY(-1px);
+  }
+  tbody tr:hover td {
+    background-color: color-mix(in srgb, var(--active-bg) 66%, var(--surface));
+  }
+}
+
+.content,
+.page-data,
+.dialog[open],
+.toast,
+.pill,
+.sidebar.open {
+  animation: settle-in var(--settle) var(--ease-out) both;
+}
+.dialog::backdrop {
+  animation: backdrop-in var(--quick) ease-out both;
+}
+[data-copy-state="copied"] {
+  border-color: var(--good);
+  color: var(--good);
+}
+[data-copy-state="copied"] > svg {
+  animation: confirm-copy var(--settle) var(--ease-lift) both;
+}
+.sync-icon[data-syncing="true"] {
+  animation: sync-turn 1s linear infinite;
+}
+.metric-number {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+}
+.metric-grid strong .metric-number {
+  color: var(--ink);
+}
+.metric-number > span {
+  grid-area: 1 / 1;
+  color: inherit;
+}
+.metric-number > span:first-child {
+  visibility: hidden;
+}
+.metric-number > .metric-number-current {
+  color: inherit;
+}
+.budget-track {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--stroke);
+}
+.budget-fill {
+  display: block;
+  height: 100%;
+  background: var(--solid);
+  border-radius: inherit;
+  transform: scaleX(var(--budget-value));
+  transform-origin: left;
+  animation: budget-in var(--settle) var(--ease-out) backwards;
+  transition: transform var(--settle) var(--ease-out);
+}
+[dir="rtl"] .budget-fill {
+  transform-origin: right;
+}
+.chart-plot {
+  position: relative;
+}
+.chart-tooltip {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  max-inline-size: calc(100% - 16px);
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--lift-shadow);
+  font-size: 11px;
+  text-align: start;
+  pointer-events: none;
+  animation: settle-in var(--quick) var(--ease-out) both;
+}
+.bar-item {
+  display: grid;
+  min-height: 0;
+  padding: 0;
+  border-radius: 8px;
+  gap: 0;
+  font-weight: inherit;
+  justify-content: stretch;
+  align-items: stretch;
+}
+.bar-item:focus-visible {
+  outline-offset: 1px;
+}
+.bar-item[data-highlighted="true"] .bar-track {
+  background: var(--active-bg);
+}
+.bar-track,
+.bar {
+  transition: background-color var(--quick) ease-out;
+}
+.bar-item[data-highlighted="true"] .bar {
+  background: var(--solid);
+}
+.snippet-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--canvas);
+  border-radius: 11px;
+  padding: 10px;
+  margin-block: 8px 0;
+  text-align: start;
+}
+.skeleton-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.skeleton-cards .skeleton {
+  min-height: 127px;
+}
+
+@keyframes settle-in {
+  from {
+    opacity: 0.72;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes confirm-copy {
+  from {
+    transform: translateY(2px) scale(0.94);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes sync-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes budget-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (pointer: coarse), (max-width: 700px) {
+  button:not(.bar-item),
+  .button-link,
+  select,
+  .checkbox,
+  .preferences.compact .icon-button,
+  .preferences.compact select {
+    min-block-size: 44px;
+  }
+  .preferences.compact .icon-button,
+  .mobile-menu,
+  .signout,
+  .bar-item {
+    min-inline-size: 44px;
+  }
+  .app-actions button {
+    min-block-size: 44px;
+  }
+}
+@media (max-width: 900px) {
+  .skeleton-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 390px) {
+  .topbar {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .topbar > .row-inline,
+  .topbar .preferences.compact .row-inline {
+    gap: 3px;
+  }
+  .topbar .preferences.compact select {
+    width: 72px;
+    padding-inline: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a.button-link, .sidebar nav a, select):not(:disabled):active,
+  :where(.metric-grid .panel, .app-card, .settings-grid > .panel):hover,
+  .app-card:hover,
+  :where(button, .button-link, .sidebar nav a):hover > svg,
+  .metric-grid .panel:hover .metric-icon > svg {
+    transform: none;
+  }
+}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 export function Dialog({
   title,
@@ -13,6 +13,7 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
@@ -20,13 +21,16 @@ export function Dialog({
     <dialog
       ref={ref}
       className="dialog"
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
       onClose={close}
-      onCancel={close}
     >
       <div className="row dialog-heading">
-        <h2 id="dialog-title">{title}</h2>
-        <button type="button" className="outline" onClick={close}>
+        <h2 id={titleId}>{title}</h2>
+        <button
+          type="button"
+          className="outline"
+          onClick={() => ref.current?.close()}
+        >
           {closeLabel}
         </button>
       </div>

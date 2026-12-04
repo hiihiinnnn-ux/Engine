@@ -1,6 +1,13 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -34,7 +41,14 @@ import {
   Settings,
 } from "./pages";
 
-export function Console({ section }: { section: Section }) {
+export function Console({ children }: { children: ReactNode }) {
+  const path = usePathname();
+  const section =
+    path === "/" ? "overview" : sections.find((item) => "/" + item === path);
+  return section ? <Dashboard section={section} /> : children;
+}
+
+function Dashboard({ section }: { section: Section }) {
   const [user, setUser] = useState<Viewer | null>();
   const [locale, setLocale] = useState<Language>("ar");
   const [theme, setTheme] = useState<Theme>("system");
@@ -43,6 +57,9 @@ export function Console({ section }: { section: Section }) {
   const [revision, setRevision] = useState(0);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; error: boolean }>();
+  const sessionRequest = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useRef(false);
   const t = dictionary[locale];
 
   function applyLanguage(value: Language) {
@@ -57,10 +74,13 @@ export function Console({ section }: { section: Section }) {
     localStorage.setItem("alsaf-theme", value);
   }
   async function load() {
+    const request = ++sessionRequest.current;
     setLoadError(false);
     try {
-      setUser(await api<Viewer>("auth/me"));
+      const account = await api<Viewer>("auth/me");
+      if (request === sessionRequest.current) setUser(account);
     } catch (error) {
+      if (request !== sessionRequest.current) return;
       if (error instanceof RequestError && [401, 403].includes(error.status))
         setUser(null);
       else setLoadError(true);
@@ -72,8 +92,16 @@ export function Console({ section }: { section: Section }) {
     );
     const saved = localStorage.getItem("alsaf-theme");
     applyTheme(saved === "light" || saved === "dark" ? saved : "system");
-    void load();
   }, []);
+  useEffect(() => {
+    void load();
+  }, [section]);
+  useEffect(() => {
+    if (!focusHeading.current) return;
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+    focusHeading.current = false;
+  }, [section]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(undefined), 6_000);
@@ -81,18 +109,21 @@ export function Console({ section }: { section: Section }) {
   }, [toast]);
   const notify = (text: string, error = false) => setToast({ text, error });
   const refresh = () => setRevision((current) => current + 1);
-  const signedOut = () => setUser(null);
+  const signedOut = () => {
+    sessionRequest.current++;
+    setUser(null);
+  };
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true);
     try {
-      setUser(
-        await api<Viewer>("auth/login", "POST", {
-          email: form.get("email"),
-          password: form.get("password"),
-        }),
-      );
+      const account = await api<Viewer>("auth/login", "POST", {
+        email: form.get("email"),
+        password: form.get("password"),
+      });
+      sessionRequest.current++;
+      setUser(account);
     } catch (error) {
       notify(message(error, t), true);
     } finally {
@@ -232,6 +263,9 @@ export function Console({ section }: { section: Section }) {
     case "applications":
       panel = <Applications {...viewProps} />;
       break;
+    case "api-keys":
+      panel = <Applications {...viewProps} keysOnly />;
+      break;
     case "analytics":
       panel = <Analytics {...viewProps} />;
       break;
@@ -267,7 +301,10 @@ export function Console({ section }: { section: Section }) {
                 <Link
                   href={item === "overview" ? "/" : "/" + item}
                   key={item}
-                  onClick={() => setOpen(false)}
+                  onNavigate={() => {
+                    setOpen(false);
+                    focusHeading.current = current !== item;
+                  }}
                   aria-current={current === item ? "page" : undefined}
                 >
                   <Icon size={19} aria-hidden />
@@ -316,10 +353,12 @@ export function Console({ section }: { section: Section }) {
             </button>
           </div>
         </header>
-        <main className="content" key={current}>
+        <main className="content" data-section={current} key={current}>
           <header className="page-heading row">
             <div>
-              <h1>{t[current]}</h1>
+              <h1 ref={heading} tabIndex={-1}>
+                {t[current]}
+              </h1>
               <p>{t[(current + "Intro") as keyof typeof t]}</p>
             </div>
             <button className="outline refresh" onClick={refresh}>
