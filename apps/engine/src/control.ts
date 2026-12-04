@@ -345,8 +345,9 @@ export function controlRoutes(
         target.role === "ADMIN" &&
         target.status === "ACTIVE" &&
         (action === "suspend" || action === "delete") &&
-        (await tx.account.count({ where: { role: "ADMIN", status: "ACTIVE" } })) <=
-          1
+        (await tx.account.count({
+          where: { role: "ADMIN", status: "ACTIVE" },
+        })) <= 1
       )
         throw new ApiError(403, "FORBIDDEN");
       await tx.account.update({
