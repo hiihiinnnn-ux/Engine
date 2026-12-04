@@ -286,22 +286,18 @@ it("resets and restores a secondary administrator without reusing old sessions",
     ).statusCode,
   ).toBe(200);
   expect((await login(DEMO_PASSWORD)).statusCode).toBe(401);
-  expect(
-    (await f.control("auth/me", "GET", cookie(initial))).statusCode,
-  ).toBe(401);
+  const stale = await f.control("auth/me", "GET", cookie(initial));
+  expect(stale.statusCode).toBe(401);
   const replacement = await login(changedPassword);
   expect(replacement.statusCode).toBe(200);
   expect(replacement.json().mustChangePassword).toBe(true);
-  expect((await create(DEMO_PASSWORD)).json().error.code).toBe(
-    "ALREADY_EXISTS",
-  );
-  expect(
-    (await f.control(endpoint + "delete", "POST", f.asAdmin)).statusCode,
-  ).toBe(200);
+  const duplicate = await create(DEMO_PASSWORD);
+  expect(duplicate.json().error.code).toBe("ALREADY_EXISTS");
+  const deleted = await f.control(endpoint + "delete", "POST", f.asAdmin);
+  expect(deleted.statusCode).toBe(200);
   expect((await login(changedPassword)).statusCode).toBe(403);
-  expect((await create(DEMO_PASSWORD, "DEVELOPER")).json().error.code).toBe(
-    "ACCOUNT_ROLE_MISMATCH",
-  );
+  const wrongRole = await create(DEMO_PASSWORD, "DEVELOPER");
+  expect(wrongRole.json().error.code).toBe("ACCOUNT_ROLE_MISMATCH");
   expect((await create(DEMO_PASSWORD)).statusCode).toBe(201);
   const restored = await f.db.account.findUniqueOrThrow({ where: { email } });
   expect(restored).toMatchObject({
@@ -311,18 +307,14 @@ it("resets and restores a secondary administrator without reusing old sessions",
     mustChangePassword: true,
   });
   expect(await f.db.account.count({ where: { email } })).toBe(1);
-  expect(
-    (await f.control("auth/me", "GET", cookie(replacement))).statusCode,
-  ).toBe(401);
+  const revoked = await f.control("auth/me", "GET", cookie(replacement));
+  expect(revoked.statusCode).toBe(401);
   expect((await login(changedPassword)).statusCode).toBe(401);
   const restoredLogin = await login(DEMO_PASSWORD);
   expect(restoredLogin.statusCode).toBe(200);
   expect(restoredLogin.json().mustChangePassword).toBe(true);
-  expect(
-    (await f.db.auditLog.findMany({ where: { target: user.id } })).map(
-      ({ action }) => action,
-    ),
-  ).toEqual(
+  const audits = await f.db.auditLog.findMany({ where: { target: user.id } });
+  expect(audits.map(({ action }) => action)).toEqual(
     expect.arrayContaining([
       "ADMIN_CREATED",
       "ADMIN_RESET",
@@ -370,15 +362,9 @@ it("restores a deleted developer and protects the founding administrator", async
       })
     ).statusCode,
   ).toBe(403);
-  expect(
-    (
-      await f.control(
-        "developers/" + f.developer.id + "/delete",
-        "POST",
-        peer,
-      )
-    ).statusCode,
-  ).toBe(200);
+  const endpoint = "developers/" + f.developer.id + "/delete";
+  const deleted = await f.control(endpoint, "POST", peer);
+  expect(deleted.statusCode).toBe(200);
   expect(
     (
       await f.control("developers", "POST", peer, {
