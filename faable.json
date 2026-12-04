@@ -1,0 +1,8 @@
+{
+  "buildpack": "node",
+  "installCommand": "pnpm install --frozen-lockfile --prod=false",
+  "startCommand": "pnpm public:start",
+  "next": {
+    "standalone": false
+  }
+}
