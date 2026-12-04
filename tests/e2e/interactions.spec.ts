@@ -22,6 +22,11 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
   if (browserName === "chromium") {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   }
+  const keysRoute = await page.request.get("/api-keys");
+  expect(keysRoute.status()).toBe(200);
+  expect(keysRoute.headers()["content-security-policy"]).toContain(
+    "'strict-dynamic'",
+  );
   await page.route(
     "**/api/control/analytics?scope=overview**",
     async (route) => {
@@ -39,6 +44,7 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
         },
       });
     },
+    { times: 1 },
   );
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
@@ -100,6 +106,7 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
   }
 
   await navigate(page, "Settings", isMobile);
+  await expect(page).toHaveURL(/\/preferences$/);
   await navigate(page, "Team Management", isMobile);
   await navigate(page, "Audit log", isMobile);
   await navigate(page, "Mini applications", isMobile);
@@ -154,6 +161,7 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
   await expect(copyKey).toHaveAttribute("data-copy-state", "copied");
   await navigate(page, "Analytics", isMobile);
   await navigate(page, "Overview", isMobile);
+  await expect(page.locator(".metric-grid")).toBeVisible();
   if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
   expect(
     await page.evaluate(

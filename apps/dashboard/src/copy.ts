@@ -8,6 +8,17 @@ export const sections = [
   "settings",
 ] as const;
 export type Section = (typeof sections)[number];
+export function sectionPath(section: Section) {
+  if (section === "overview") return "/";
+  return section === "settings" ? "/preferences" : "/" + section;
+}
+
+export function sectionAtPath(path: string) {
+  return path === "/settings"
+    ? "settings"
+    : sections.find((section) => sectionPath(section) === path);
+}
+
 export type Language = "ar" | "en";
 export const dictionary = {
   ar: {

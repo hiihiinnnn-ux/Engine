@@ -1,11 +1,11 @@
 import { notFound } from "next/navigation";
-import { sections, type Section } from "../../src/copy";
+import { sectionAtPath } from "../../src/copy";
 export default async function Page({
   params,
 }: {
   params: Promise<{ section: string }>;
 }) {
   const { section } = await params;
-  if (!sections.includes(section as Section)) notFound();
+  if (!sectionAtPath("/" + section)) notFound();
   return null;
 }

@@ -31,7 +31,14 @@ import {
   type Theme,
   type Viewer,
 } from "./components";
-import { dictionary, sections, type Language, type Section } from "./copy";
+import {
+  dictionary,
+  sectionAtPath,
+  sectionPath,
+  sections,
+  type Language,
+  type Section,
+} from "./copy";
 import {
   Analytics,
   Applications,
@@ -42,9 +49,7 @@ import {
 } from "./pages";
 
 export function Console({ children }: { children: ReactNode }) {
-  const path = usePathname();
-  const section =
-    path === "/" ? "overview" : sections.find((item) => "/" + item === path);
+  const section = sectionAtPath(usePathname());
   return section ? <Dashboard section={section} /> : children;
 }
 
@@ -299,7 +304,7 @@ function Dashboard({ section }: { section: Section }) {
               const Icon = icons[item];
               return (
                 <Link
-                  href={item === "overview" ? "/" : "/" + item}
+                  href={sectionPath(item)}
                   key={item}
                   onNavigate={() => {
                     setOpen(false);
