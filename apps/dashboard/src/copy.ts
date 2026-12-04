@@ -14,9 +14,9 @@ export function sectionPath(section: Section) {
 }
 
 export function sectionAtPath(path: string) {
-  return path === "/settings"
-    ? "settings"
-    : sections.find((section) => sectionPath(section) === path);
+  if (path === "/settings") return "settings";
+  if (path === "/overview") return "overview";
+  return sections.find((section) => sectionPath(section) === path);
 }
 
 export type Language = "ar" | "en";

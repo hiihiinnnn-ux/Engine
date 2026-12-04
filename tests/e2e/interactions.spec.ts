@@ -161,6 +161,10 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
   await expect(copyKey).toHaveAttribute("data-copy-state", "copied");
   await navigate(page, "Analytics", isMobile);
   await navigate(page, "Overview", isMobile);
+  await page.goto("/overview");
+  await expect(
+    page.getByRole("heading", { name: "Overview", exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".metric-grid")).toBeVisible();
   if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
   expect(
