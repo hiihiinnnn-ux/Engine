@@ -260,3 +260,138 @@ it("streams bytes before completion and leaves an interrupted generation recover
   await f.settle();
   expect((await f.db.usageJob.findFirstOrThrow()).state).toBe("PENDING");
 });
+
+it("resets and restores a secondary administrator without reusing old sessions", async () => {
+  const email = "second-admin@fixture.test";
+  const create = (password: string, role = "ADMIN") =>
+    f.control("developers", "POST", f.asAdmin, { email, password, role });
+  const login = (password: string) =>
+    f.control("auth/login", "POST", "", { email, password });
+  const cookie = (response: Awaited<ReturnType<typeof login>>) =>
+    response.cookies.map(({ name, value }) => name + "=" + value).join("; ");
+  expect((await create(DEMO_PASSWORD)).statusCode).toBe(201);
+  const user = await f.db.account.findUniqueOrThrow({ where: { email } });
+  const endpoint = "developers/" + user.id + "/";
+  const initial = await login(DEMO_PASSWORD);
+  expect(initial.statusCode).toBe(200);
+  expect(initial.json()).toMatchObject({
+    role: "ADMIN",
+    mustChangePassword: true,
+  });
+  expect(
+    (
+      await f.control(endpoint + "reset", "POST", f.asAdmin, {
+        password: changedPassword,
+      })
+    ).statusCode,
+  ).toBe(200);
+  expect((await login(DEMO_PASSWORD)).statusCode).toBe(401);
+  expect(
+    (await f.control("auth/me", "GET", cookie(initial))).statusCode,
+  ).toBe(401);
+  const replacement = await login(changedPassword);
+  expect(replacement.statusCode).toBe(200);
+  expect(replacement.json().mustChangePassword).toBe(true);
+  expect((await create(DEMO_PASSWORD)).json().error.code).toBe("ALREADY_EXISTS");
+  expect(
+    (await f.control(endpoint + "delete", "POST", f.asAdmin)).statusCode,
+  ).toBe(200);
+  expect((await login(changedPassword)).statusCode).toBe(403);
+  expect((await create(DEMO_PASSWORD, "DEVELOPER")).json().error.code).toBe(
+    "ACCOUNT_ROLE_MISMATCH",
+  );
+  expect((await create(DEMO_PASSWORD)).statusCode).toBe(201);
+  const restored = await f.db.account.findUniqueOrThrow({ where: { email } });
+  expect(restored).toMatchObject({
+    id: user.id,
+    role: "ADMIN",
+    status: "ACTIVE",
+    mustChangePassword: true,
+  });
+  expect(await f.db.account.count({ where: { email } })).toBe(1);
+  expect(
+    (await f.control("auth/me", "GET", cookie(replacement))).statusCode,
+  ).toBe(401);
+  expect((await login(changedPassword)).statusCode).toBe(401);
+  const restoredLogin = await login(DEMO_PASSWORD);
+  expect(restoredLogin.statusCode).toBe(200);
+  expect(restoredLogin.json().mustChangePassword).toBe(true);
+  expect(
+    (await f.db.auditLog.findMany({ where: { target: user.id } })).map(
+      ({ action }) => action,
+    ),
+  ).toEqual(
+    expect.arrayContaining([
+      "ADMIN_CREATED",
+      "ADMIN_RESET",
+      "ADMIN_DELETE",
+      "ADMIN_RESTORED",
+    ]),
+  );
+});
+
+it("restores a deleted developer and protects the founding administrator", async () => {
+  const email = "peer-admin@fixture.test";
+  expect(
+    (
+      await f.control("developers", "POST", f.asAdmin, {
+        email,
+        password: DEMO_PASSWORD,
+        role: "ADMIN",
+      })
+    ).statusCode,
+  ).toBe(201);
+  await f.db.account.update({
+    where: { email },
+    data: { mustChangePassword: false },
+  });
+  const login = await f.control("auth/login", "POST", "", {
+    email,
+    password: DEMO_PASSWORD,
+  });
+  const peer = login.cookies
+    .map(({ name, value }) => name + "=" + value)
+    .join("; ");
+  expect(
+    (
+      await f.control("developers/" + f.admin.id + "/reset", "POST", peer, {
+        password: changedPassword,
+      })
+    ).statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await f.control("developers", "POST", peer, {
+        email: "unapproved@fixture.test",
+        password: DEMO_PASSWORD,
+        role: "ADMIN",
+      })
+    ).statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await f.control(
+        "developers/" + f.developer.id + "/delete",
+        "POST",
+        peer,
+      )
+    ).statusCode,
+  ).toBe(200);
+  expect(
+    (
+      await f.control("developers", "POST", peer, {
+        email: f.developer.email,
+        password: changedPassword,
+      })
+    ).statusCode,
+  ).toBe(201);
+  expect((await f.control("auth/me", "GET", f.asDev)).statusCode).toBe(401);
+  expect(
+    await f.db.account.findUnique({ where: { email: f.developer.email } }),
+  ).toMatchObject({
+    id: f.developer.id,
+    status: "ACTIVE",
+    role: "DEVELOPER",
+    mustChangePassword: true,
+  });
+});
