@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { findKey } from "../../apps/engine/src/ledger";
-import { createRedis } from "../../apps/engine/src/redis";
+import { KeyCache } from "../../apps/engine/src/key-cache";
 import { fingerprint } from "../../packages/security/src/index";
 import { localFixture, sample, fakeProvider } from "../support/fixture";
 
@@ -16,13 +16,11 @@ function stats(samples: number[]) {
   };
 }
 
-it("measures cache, database, admission, streaming and worker with fake inference", async () => {
+it("measures cache, database, admission, streaming and settlement with fake inference", async () => {
   const f = await localFixture();
   const key = await f.setupApp();
-  const cache = createRedis(f.config.REDIS_URL);
-  await cache.connect();
-  const fingerprintKey =
-    "key:" + fingerprint(f.config.KEYS_FINGERPRINT_SECRET, key);
+  const cache = new KeyCache();
+  const fingerprintKey = fingerprint(f.config.KEYS_FINGERPRINT_SECRET, key);
   const durations = {
     db: [] as number[],
     cold: [] as number[],
@@ -36,7 +34,7 @@ it("measures cache, database, admission, streaming and worker with fake inferenc
   try {
     for (let i = 0; i < 32; i++) {
       await measure(durations.db, () => f.db.$queryRaw`SELECT 1`);
-      await cache.del(fingerprintKey);
+      cache.invalidate(fingerprintKey);
       await measure(durations.cold, () =>
         findKey(cache, f.config, "Bearer " + key),
       );
@@ -59,7 +57,7 @@ it("measures cache, database, admission, streaming and worker with fake inferenc
       ),
     ).toBe(true);
     const settlementStart = performance.now();
-    expect(await f.settle()).toBe(16);
+    await expect.poll(() => f.db.usageRecord.count()).toBe(16);
     const settlement = performance.now() - settlementStart;
     const records = await f.db.usageRecord.findMany();
     expect(records).toHaveLength(16);
@@ -74,11 +72,10 @@ it("measures cache, database, admission, streaming and worker with fake inferenc
         gateway: stats(records.map((record) => record.gatewayMs!)),
         first_token: stats(records.map((record) => record.firstTokenMs!)),
         concurrent_wall_ms: round(wall),
-        settlement_wall_ms: round(settlement),
+        settlement_tail_ms: round(settlement),
       }) + "\n",
     );
   } finally {
-    cache.disconnect();
     await f.close();
   }
 });

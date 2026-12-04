@@ -2,8 +2,7 @@ import type { Config } from "../../../packages/configuration/src/index";
 import { ApiError, sourceApps } from "../../../packages/contracts/src/index";
 import { transaction } from "../../../packages/database/src/index";
 import { audit } from "./audit";
-import { authCacheKey } from "./ledger";
-import type { Cache } from "./redis";
+import type { KeyCache } from "./key-cache";
 
 export async function fetchAlsaf(config: Config) {
   if (!config.ALSAF_ENGINE_SECRET) throw new ApiError(503, "SYNC_UNAVAILABLE");
@@ -43,7 +42,7 @@ export async function fetchAlsaf(config: Config) {
 }
 
 export async function synchronize(
-  cache: Cache,
+  cache: KeyCache,
   load: () => Promise<unknown>,
   requestId: string,
   actorId: string,
@@ -127,11 +126,10 @@ export async function synchronize(
       await audit(tx, requestId, actorId, "SYNC_SUCCESS", run.id);
       return {
         run,
-        keys: changed.map(({ fingerprint }) => authCacheKey(fingerprint)),
+        keys: changed.map(({ fingerprint }) => fingerprint),
       };
     });
-    if (result.keys.length)
-      await cache.del(...result.keys).catch(() => undefined);
+    cache.invalidate(...result.keys);
     return result.run;
   } catch (error) {
     const reason =

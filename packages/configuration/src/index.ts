@@ -33,10 +33,14 @@ const schema = z.object({
     .enum(["development", "test", "staging", "production"])
     .default("development"),
   PORT: integer(4100, 1, 65535),
+  HOST: z.enum(["127.0.0.1", "0.0.0.0"]).default("127.0.0.1"),
   DATABASE_URL: z.string().min(1),
   DIRECT_DATABASE_URL: z.string().min(1).optional(),
-  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   OPENROUTER_API_KEY: z.string().min(1).optional(),
+  OPENROUTER_ALLOW_BILLABLE_INFERENCE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   AI_MODEL: z.literal(MODEL).default(MODEL),
   OPENROUTER_ZDR: z
     .enum(["true", "false"])
@@ -104,13 +108,10 @@ export function configuration(
     throw new Error("Provider price ceilings must be positive and in range");
   if (
     config.APP_ENVIRONMENT === "production" &&
-    (!config.OPENROUTER_API_KEY ||
-      !config.DASHBOARD_URL.startsWith("https://") ||
+    (!config.DASHBOARD_URL.startsWith("https://") ||
       !config.ENGINE_PUBLIC_URL.startsWith("https://"))
   )
-    throw new Error(
-      "Production requires provider authentication and HTTPS origins",
-    );
+    throw new Error("Production requires HTTPS origins");
   return config;
 }
 export type Config = ReturnType<typeof configuration>;

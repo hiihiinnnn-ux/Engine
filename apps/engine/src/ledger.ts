@@ -12,13 +12,12 @@ import {
 } from "../../../packages/contracts/src/index";
 import { db, transaction } from "../../../packages/database/src/index";
 import { equal, fingerprint } from "../../../packages/security/src/index";
-import type { Cache } from "./redis";
+import type { KeyCache } from "./key-cache";
 
 const secondsUntil = (target: Date, at: Date) =>
   Math.max(1, Math.ceil((+target - +at) / 1_000));
-export const authCacheKey = (digest: string) => "key:" + digest;
 export async function findKey(
-  cache: Cache,
+  cache: KeyCache,
   config: Config,
   bearer: string | undefined,
 ) {
@@ -27,16 +26,14 @@ export async function findKey(
   )?.[1];
   if (!value) throw new ApiError(401, "INVALID_API_KEY");
   const digest = fingerprint(config.KEYS_FINGERPRINT_SECRET, value);
-  const cacheKey = authCacheKey(digest);
-  const cached = await cache.get(cacheKey);
-  if (cached && /^[a-f0-9-]{36}$/.test(cached))
-    return { keyId: cached, digest };
+  const cached = cache.get(digest);
+  if (cached) return { keyId: cached, digest };
   const key = await db.appKey.findUnique({
     where: { fingerprint: digest },
     select: { id: true },
   });
   if (!key) throw new ApiError(401, "INVALID_API_KEY");
-  await cache.set(cacheKey, key.id, "EX", 60);
+  cache.remember(digest, key.id);
   return { keyId: key.id, digest };
 }
 export type KeyLookup = Awaited<ReturnType<typeof findKey>>;
@@ -180,7 +177,7 @@ export function admit(
         nextAttempt: new Date(+now + 60_000),
       },
     });
-    return { ...request, stream: input.stream };
+    return { ...request, stream: input.stream, estimate };
   });
 }
 export async function markDispatched(id: string, timeout: number) {

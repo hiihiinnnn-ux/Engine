@@ -15,7 +15,8 @@ import {
   rememberGeneration,
   type KeyLookup,
 } from "./ledger";
-import type { Cache } from "./redis";
+import type { KeyCache } from "./key-cache";
+import { materialize } from "./settle";
 
 function usageResponse(usage: MeasuredUsage | undefined) {
   if (!usage) return null;
@@ -36,8 +37,9 @@ function usageResponse(usage: MeasuredUsage | undefined) {
 export function gateway(
   app: FastifyInstance,
   config: Config,
-  cache: Cache,
+  cache: KeyCache,
   provider: Provider,
+  recover: () => Promise<void>,
 ) {
   const lookups = new WeakMap<
     FastifyRequest,
@@ -58,6 +60,7 @@ export function gateway(
       const lookup = lookups.get(request);
       if (!lookup) throw new ApiError(503, "SERVICE_UNAVAILABLE");
       const { key, begin } = lookup;
+      await recover();
       const data = await admit(
         request.body,
         key,
@@ -119,6 +122,7 @@ export function gateway(
           data.maxTokens,
           data.stream,
           signal,
+          data.estimate,
         )) {
           if (event.generation && !generation) {
             generation = event.generation;
@@ -213,6 +217,9 @@ export function gateway(
         throw failure;
       } finally {
         reply.raw.off("close", onClose);
+        await materialize(request.id).catch(() => {
+          request.log.error({ event: "usage_settlement_deferred" });
+        });
         request.log.info({
           event: "inference_completed",
           elapsed_ms: Math.round(performance.now() - begin),

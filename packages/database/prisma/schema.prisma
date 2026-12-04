@@ -180,6 +180,15 @@ model SyncRun {
   disabled Int @default(0)
   @@index([success, createdAt])
 }
+model LoginThrottle {
+  scope String
+  subject String
+  attempts Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  @@id([scope, subject])
+  @@index([expiresAt], map: "LoginThrottle_expires_at_idx")
+}
+
 model EngineSettings {
   id Int @id @default(1)
   instructions String @default("")

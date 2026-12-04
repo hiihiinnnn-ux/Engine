@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-const test = process.env.TEST_DATABASE_URL && process.env.TEST_REDIS_URL;
+const test = process.env.TEST_DATABASE_URL;
 const target = test ? ".env.test" : ".env";
 if (existsSync(target)) {
   console.error("Environment file already exists.");
@@ -20,10 +20,8 @@ const lines = variableNames.map(
 if (test) {
   lines.push(
     "TEST_DATABASE_URL=" + process.env.TEST_DATABASE_URL,
-    "TEST_REDIS_URL=" + process.env.TEST_REDIS_URL,
     "DATABASE_URL=" + process.env.TEST_DATABASE_URL,
     "DIRECT_DATABASE_URL=" + process.env.TEST_DATABASE_URL,
-    "REDIS_URL=" + process.env.TEST_REDIS_URL,
   );
 } else if (process.argv[2]) {
   const spec = readFileSync(process.argv[2], "utf8");

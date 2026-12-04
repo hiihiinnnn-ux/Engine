@@ -17,20 +17,14 @@ export function testEnvironment(
   options: Record<string, string | undefined> = {},
 ) {
   const database = process.env.TEST_DATABASE_URL;
-  const redis = process.env.TEST_REDIS_URL;
-  if (!database || !redis)
-    throw new Error(
-      "Set TEST_DATABASE_URL and TEST_REDIS_URL to isolated test services",
-    );
+  if (!database)
+    throw new Error("Set TEST_DATABASE_URL to the isolated PostgreSQL service");
   const url = new URL(database);
   if (
     !["127.0.0.1", "localhost"].includes(url.hostname) ||
     url.pathname !== "/alsaf_test"
   )
     throw new Error("Tests require the loopback alsaf_test database");
-  const cache = new URL(redis);
-  if (!["127.0.0.1", "localhost"].includes(cache.hostname))
-    throw new Error("Tests require loopback Redis");
   process.env.DATABASE_URL = database;
   process.env.DIRECT_DATABASE_URL = database;
   return {
@@ -38,7 +32,6 @@ export function testEnvironment(
     APP_ENVIRONMENT: "test",
     DATABASE_URL: database,
     DIRECT_DATABASE_URL: database,
-    REDIS_URL: redis,
     KEYS_ENCRYPTION_SECRET: secret(),
     KEYS_FINGERPRINT_SECRET: secret(),
     ACCESS_TOKEN_SECRET: secret(),
@@ -81,7 +74,7 @@ export const fakeApps = [
 
 export async function resetFixture() {
   const { db } = await import("../../packages/database/src/index");
-  await db.$executeRaw`TRUNCATE "AuditLog", "SyncRun", "RefreshToken", "Session", "Account", "UsageRecord", "UsageJob", "BudgetPeriod", "DailyUserCounter", "DailyAppCounter", "AppKey", "AppSettings", "MiniApp", "EngineSettings"`;
+  await db.$executeRaw`TRUNCATE "AuditLog", "SyncRun", "RefreshToken", "Session", "Account", "UsageRecord", "UsageJob", "BudgetPeriod", "DailyUserCounter", "DailyAppCounter", "AppKey", "AppSettings", "MiniApp", "EngineSettings", "LoginThrottle"`;
   const digest = await passwordHash(DEMO_PASSWORD);
   const admin = await db.account.create({
     data: {
@@ -111,7 +104,7 @@ function cookies(newCookies: { name: string; value: string }[]) {
 export async function localFixture() {
   const config = configuration(testEnvironment());
   const { createServer } = await import("../../apps/engine/src/server");
-  const { settleBatch } = await import("../../apps/worker/src/settle");
+  const { settleBatch } = await import("../../apps/engine/src/settle");
   const provider = fakeProvider();
   const state = await resetFixture();
   let currentProvider = provider;

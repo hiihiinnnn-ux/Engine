@@ -14,7 +14,8 @@ import { db } from "../../../packages/database/src/index";
 import { authRoutes, browserGuard } from "./auth";
 import { controlRoutes } from "./control";
 import { gateway } from "./gateway";
-import { createRedis } from "./redis";
+import { KeyCache } from "./key-cache";
+import { createRecovery } from "./settle";
 import { openApi } from "./openapi";
 
 export async function createServer(
@@ -45,14 +46,12 @@ export async function createServer(
     requestTimeout: 15_000,
     trustProxy: (_address, hop) => hop < config.TRUST_PROXY_HOPS,
   });
-  const cache = createRedis(config.REDIS_URL);
-  cache.on("error", () => app.log.warn({ event: "redis_connection_error" }));
+  const cache = new KeyCache();
   const provider = dependencies.provider ?? openRouter(config);
-  await cache.connect().catch(() => undefined);
-  app.addHook("onClose", async () => {
-    cache.disconnect();
-    await provider.close();
-  });
+  const recover = createRecovery(provider, () =>
+    app.log.warn({ event: "recovery_deferred" }),
+  );
+  app.addHook("onClose", () => provider.close());
   await app.register(cookie);
   await app.register(helmet);
   await app.register(cors, {
@@ -105,23 +104,13 @@ export async function createServer(
   );
   app.get("/health/live", async () => ({ status: "ok" }));
   app.get("/health/ready", async (_, reply) => {
-    const checks = await Promise.allSettled([
-      db.engineSettings.findUnique({
+    const setting = await db.engineSettings
+      .findUnique({
         where: { id: 1 },
-        select: { workerHeartbeat: true, paused: true },
-      }),
-      cache.ping(),
-    ]);
-    const heartbeat =
-      checks[0].status === "fulfilled" && checks[0].value?.workerHeartbeat;
-    const worker = Boolean(heartbeat && Date.now() - +heartbeat < 30_000);
-    const unpaused =
-      checks[0].status === "fulfilled" && !checks[0].value?.paused;
-    const ready =
-      checks.every((check) => check.status === "fulfilled") &&
-      worker &&
-      unpaused &&
-      provider.ready();
+        select: { paused: true },
+      })
+      .catch(() => undefined);
+    const ready = setting !== undefined && !setting?.paused && provider.ready();
     return reply
       .code(ready ? 200 : 503)
       .send({ status: ready ? "ready" : "unavailable" });
@@ -132,17 +121,18 @@ export async function createServer(
       control.addHook("onRequest", async (request) =>
         browserGuard(request, config),
       );
-      authRoutes(control, config, cache);
+      authRoutes(control, config);
       controlRoutes(
         control,
         config,
         cache,
-        () => provider.ready() && cache.status === "ready",
+        () => provider.ready(),
+        recover,
         dependencies.loadApps,
       );
     },
     { prefix: "/control" },
   );
-  gateway(app, config, cache, provider);
+  gateway(app, config, cache, provider, recover);
   return app;
 }

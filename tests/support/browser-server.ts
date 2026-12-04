@@ -1,6 +1,5 @@
 import { configuration } from "../../packages/configuration/src/index";
 import { createServer } from "../../apps/engine/src/server";
-import { settleBatch } from "../../apps/worker/src/settle";
 import {
   fakeApps,
   fakeProvider,
@@ -27,22 +26,8 @@ async function run() {
       ],
     }),
   });
-  const tick = setInterval(() => {
-    void settleBatch(provider)
-      .then(() =>
-        db.engineSettings.upsert({
-          where: { id: 1 },
-          create: { workerHeartbeat: new Date() },
-          update: { workerHeartbeat: new Date() },
-        }),
-      )
-      .catch(() => {
-        process.exitCode = 1;
-      });
-  }, 1_000);
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.once(signal, () => {
-      clearInterval(tick);
       void app.close().then(() => db.$disconnect());
     });
   await app.listen({ host: "127.0.0.1", port: 4311 });

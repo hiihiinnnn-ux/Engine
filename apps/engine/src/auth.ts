@@ -23,7 +23,7 @@ import {
   readAccess,
 } from "../../../packages/security/src/index";
 import { audit } from "./audit";
-import { type Cache, limitLogin } from "./redis";
+import { limitLogin } from "./login-throttle";
 
 const loginBody = z.strictObject({
   email,
@@ -79,7 +79,7 @@ export async function account(
 }
 export const both: Role[] = ["ADMIN", "DEVELOPER"];
 
-export function authRoutes(app: FastifyInstance, config: Config, cache: Cache) {
+export function authRoutes(app: FastifyInstance, config: Config) {
   const options = {
     httpOnly: true,
     secure: config.DASHBOARD_URL.startsWith("https://"),
@@ -128,7 +128,10 @@ export function authRoutes(app: FastifyInstance, config: Config, cache: Cache) {
     const caller = request.headers["x-alsaf-client-ip"];
     const ip = typeof caller === "string" && isIP(caller) ? caller : request.ip;
     try {
-      await limitLogin(cache, ip, target);
+      await limitLogin(
+        fingerprint(config.REFRESH_TOKEN_SECRET, "login-ip:" + ip),
+        target,
+      );
     } catch (error) {
       await audit(
         db,

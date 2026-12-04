@@ -1,6 +1,6 @@
 # Public API
 
-The public OpenAPI 3.1 document is served at GET /openapi.json. Availability uses GET /health/live for process liveness and GET /health/ready for database, Redis, worker heartbeat and provider configuration. Readiness checks configuration without making a billable request.
+The public OpenAPI 3.1 document is served at GET /openapi.json. Availability uses GET /health/live for process liveness and GET /health/ready for PostgreSQL and enabled inference configuration. With billable inference disabled the dashboard remains available and inference readiness reports unavailable. The probe does not generate a completion.
 
 POST /v1/chat/completions takes Authorization: Bearer followed by a mini-application key. The JSON body requires app_id, user_id and messages. Each message contains role (user or assistant) and string content. End the message list with a user message. max_tokens and stream are optional. The engine clamps output and rejects unexpected fields, including system, model, tools and provider overrides.
 

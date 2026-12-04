@@ -176,3 +176,31 @@ it("limits repeated login attempts by email regardless of claimed client address
   expect(response.json().error.code).toBe("LOGIN_RATE_LIMITED");
   expect(Number(response.headers["retry-after"])).toBeGreaterThan(0);
 });
+
+it("shares the PostgreSQL login limit across simultaneous requests to multiple instances", async () => {
+  const second = await f.secondServer();
+  try {
+    const attempts = await Promise.all(
+      Array.from({ length: 15 }, (_, i) =>
+        (i % 2 ? f.app : second).inject({
+          method: "POST",
+          url: "/control/auth/login",
+          headers: { ...f.headers, "x-alsaf-client-ip": "192.0.2." + (i + 1) },
+          payload: {
+            email: "shared-limit@fixture.test",
+            password: DEMO_PASSWORD,
+          },
+        }),
+      ),
+    );
+    expect(attempts.filter((res) => res.statusCode === 401)).toHaveLength(10);
+    expect(attempts.filter((res) => res.statusCode === 429)).toHaveLength(5);
+    expect(
+      await f.db.loginThrottle.count({
+        where: { scope: "email", attempts: 15 },
+      }),
+    ).toBe(1);
+  } finally {
+    await second.close();
+  }
+});

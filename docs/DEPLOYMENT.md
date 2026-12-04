@@ -1,23 +1,25 @@
-# Deployment
+# Zero-cost pilot deployment
 
-## Platform layout
+The project has a **$0 infrastructure ceiling**. Render provisions no services from render.yaml. Vercel automatic Git deployments are disabled in source and GitHub Actions performs verification only. The supported pilot runs the Node gateway and Next.js dashboard on loopback, with PostgreSQL on the same machine or the existing Neon Free project. [Local setup](../README.md)
 
-| Service    | Target                             | Configuration                                                             |
-| ---------- | ---------------------------------- | ------------------------------------------------------------------------- |
-| PostgreSQL | Dedicated Neon project, Frankfurt  | production and testing branches, direct migration URL, pooled runtime URL |
-| Engine     | Render Frankfurt web service       | Node 24, always-on, /health/live                                          |
-| Settlement | Render Frankfurt worker            | Node 24, same project database and dedicated provider credentials         |
-| Redis      | Render Frankfurt private Key Value | Persistent paid plan, noeviction                                          |
-| Dashboard  | Vercel Next.js project             | apps/dashboard root, include workspace sources, Frankfurt functions       |
+| Option                  | Pilot status and cost controls                                                                                                                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Existing machine        | Runs both processes and a local PostgreSQL database. No hosted compute, datastore, worker, storage or deployment bill. Availability follows the host.                                                                                  |
+| Neon Free               | The project has separate production and testing branches. Use pooled runtime and direct migration URLs, keep the organization on Free, and allow automatic idle suspension. When Free quotas are exhausted, accept the provider limit. |
+| Render Free             | Cold starts and workspace-level bandwidth and build limits apply. Render can bill overages when a payment method is present, so the repository provisions zero Render services.                                                        |
+| Vercel Hobby            | The existing project can be retained without running a deployment. A cloud pilot needs verified Hobby eligibility and a gateway with a defensible zero-cost host.                                                                      |
+| Cloudflare Workers Free | Free quotas are bounded. The current Fastify server, Prisma engine and native Argon2 library require Node runtime capabilities beyond a drop-in Workers deployment. Keeping the pilot on Node preserves streaming and authentication.  |
 
-The region choice co-locates PostgreSQL, Redis and the engine. Measure engine↔PostgreSQL, engine↔Redis, and engine↔OpenRouter timing after deployment. OpenRouter exposes a routing service and the generation’s actual model-host path may differ from the API ingress.
+[Render Free terms and limits](https://render.com/docs/free) · [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Neon Free quotas](https://neon.com/pricing) · [Workers Free limits](https://developers.cloudflare.com/workers/platform/limits/)
 
-## Procedure
+## Database and request-driven settlement
 
-1. Use a direct Neon URL to run pnpm db:migrate. Apply packages/database/runtime-role.sql on each branch and grant alsaf_runtime to the dedicated runtime login. Set DATABASE_URL to the pooled runtime URL. Supply DIRECT_DATABASE_URL only to the migration process. The isolated CI database uses a local PostgreSQL container.
-2. Set distinct 32-byte base64url credentials for KEYS_ENCRYPTION_SECRET, KEYS_FINGERPRINT_SECRET, ACCESS_TOKEN_SECRET, REFRESH_TOKEN_SECRET and DASHBOARD_PROXY_SECRET. Supply OPENROUTER_API_KEY through Render’s secret configuration and provision a dedicated OpenRouter key with its own monthly spend threshold. Add a rotated ALSAF_ENGINE_SECRET to the engine if the source endpoint is available. Leave ALLOWED_ORIGINS empty for backend-only inference. Set both exact HTTPS origins.
-3. Import the committed render.yaml Blueprint in the authorized Render workspace. It provisions two paid compute services and a paid private datastore. Git deploys wait for GitHub checks. Schema migrations precede the engine start. The worker tolerates startup while migrations are pending and publishes its heartbeat after a successful poll.
-4. Link the existing GitHub repository in Vercel. Configure apps/dashboard as its root with files from outside the root enabled. Set DASHBOARD_URL, ENGINE_PUBLIC_URL and DASHBOARD_PROXY_SECRET only. Enable the production GitHub Actions job via DASHBOARD_DEPLOY_ENABLED after the Vercel credential, VERCEL_ORG_ID, VERCEL_PROJECT_ID and public origin variables are in place. The workflow checks the current main head before deployment and verifies the public routes.
-5. Bootstrap the first administrator through an authorized shell using a temporary password. Remove bootstrap variables after use. Check public liveness, readiness and OpenAPI. Confirm private login, sync, streaming, cost, and production Git SHA from each hosting dashboard.
+Apply pnpm db:migrate through the dedicated direct Neon URL when using Neon. Apply packages/database/runtime-role.sql as the migration owner and assign the group to a dedicated login. The server uses the pooled DATABASE_URL. Historic budget, usage, account and audit tables are retained.
 
-The prepared Render plans total about $24/month before workspace and usage charges. The worker polls PostgreSQL once per second. At a continuous 0.25 CU, Neon Launch compute would be about $19–$20/month before storage, and the Neon Free allocation would be exhausted. Vercel Pro starts at $20/month if a new Pro plan is needed. The $8 inference cap is separate from infrastructure charges. Runtime defaults and the complete variable list are in [Operations](OPERATIONS.md) and [.env.example](../.env.example).
+The engine settles each completed generation from the durable PostgreSQL outbox. Eligible inference requests and authenticated analytics reads recover due jobs in bounded batches. Idle instances run no settlement polling or database keepalive. Pending reservations survive sleep or restart and are reviewed on later traffic. Avoid external readiness probes that keep Neon active. Confirm readiness on demand using /health/ready.
+
+## OpenRouter is the only authorized expenditure
+
+Billable inference starts disabled. Supply a dedicated inference key with a positive **monthly key limit of $8 or less**, include BYOK in that key limit, and keep the account’s BYOK routing and automatic credit top-ups disabled for the pilot. OpenRouter returns key limit and remaining credit before each generation. The engine rejects unrestricted or incorrectly configured keys and checks that the remaining credit covers the request's reservation. Enable OPENROUTER_ALLOW_BILLABLE_INFERENCE only after verifying that the account funding and billing settings enforce the expenditure cap. A key-level cap is measured against provider usage and complements the atomic PostgreSQL ledger. Keep the pilot in its default disabled mode if those financial controls cannot be established.
+
+The app retains unknown-cost reservations. Provider accounting and key balance updates may lag, so a provider limit alone does not establish an absolute external billing guarantee. The project assumes an exclusive dedicated key, builds a conservative request reserve, and never auto-retries billable inference. See [OpenRouter key details](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key) and [Operations](OPERATIONS.md).

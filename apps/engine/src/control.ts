@@ -21,8 +21,7 @@ import {
 import { account, both } from "./auth";
 import { audit } from "./audit";
 import { analytics, pageSize } from "./analytics";
-import { authCacheKey } from "./ledger";
-import type { Cache } from "./redis";
+import type { KeyCache } from "./key-cache";
 import { fetchAlsaf, synchronize } from "./sync";
 
 const idParam = z.object({ id: appId });
@@ -39,8 +38,9 @@ const page = z.object({
 export function controlRoutes(
   app: FastifyInstance,
   config: Config,
-  cache: Cache,
+  cache: KeyCache,
   dependenciesReady: () => boolean,
+  recover: () => Promise<void>,
   loadApps = () => fetchAlsaf(config),
 ) {
   app.get("/applications", async (request) => {
@@ -115,10 +115,7 @@ export function controlRoutes(
         select: { fingerprint: true },
       });
     });
-    if (invalidated.length)
-      await cache
-        .del(...invalidated.map(({ fingerprint }) => authCacheKey(fingerprint)))
-        .catch(() => undefined);
+    cache.invalidate(...invalidated.map(({ fingerprint }) => fingerprint));
     return { ok: true };
   });
   app.post("/applications/:id/keys/:action", async (request) => {
@@ -186,12 +183,12 @@ export function controlRoutes(
       await audit(tx, request.id, actor.id, "KEY_" + action.toUpperCase(), id);
       return { response: { replacement }, invalidate: key?.fingerprint };
     });
-    if (result.invalidate)
-      await cache.del(authCacheKey(result.invalidate)).catch(() => undefined);
+    if (result.invalidate) cache.invalidate(result.invalidate);
     return result.response;
   });
   app.get("/analytics", async (request) => {
     await account(request, config, both);
+    await recover();
     return analytics(request.query, config, dependenciesReady());
   });
   app.get("/developers", async (request) => {
@@ -318,13 +315,7 @@ export function controlRoutes(
       model: config.AI_MODEL,
       monthlyBudget: "8",
       lastSync: sync?.createdAt ?? null,
-      ready:
-        dependenciesReady() &&
-        !settings?.paused &&
-        Boolean(
-          settings?.workerHeartbeat &&
-          Date.now() - +settings.workerHeartbeat < 30_000,
-        ),
+      ready: dependenciesReady() && !settings?.paused,
       paused: settings?.paused ?? false,
       instructions:
         actor.role === "ADMIN" ? (settings?.instructions ?? "") : undefined,

@@ -139,11 +139,6 @@ export async function analytics(
     pageSize,
     model: config.AI_MODEL,
     paused: settings?.paused ?? false,
-    ready:
-      dependenciesReady &&
-      !settings?.paused &&
-      Boolean(
-        settings?.workerHeartbeat && +now - +settings.workerHeartbeat < 30_000,
-      ),
+    ready: dependenciesReady && !settings?.paused,
   });
 }

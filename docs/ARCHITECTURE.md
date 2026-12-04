@@ -2,21 +2,18 @@
 
 ```mermaid
 flowchart LR
-  Browser --> Next["Vercel · Next.js control panel"]
-  Next --> Fastify["Render · Fastify engine"]
+  Browser --> Next["Next.js control panel"]
+  Next --> Fastify["Fastify engine"]
   App["Mini-application backend"] --> Fastify
-  Fastify --> PG[("Neon PostgreSQL")]
-  Fastify --> KV[("Private Redis")]
-  Fastify --> Router["OpenRouter · Qwen"]
-  Worker["Render · usage worker"] --> PG
-  Worker --> Router
+  Fastify --> PG[("PostgreSQL · ledger, counters and outbox")]
+  Fastify --> Router["OpenRouter · opt-in inference"]
   Fastify --> Alsaf["Alsaf source API"]
 ```
 
-The browser authenticates against a same-origin Next.js proxy. Its allowlisted control routes forward host-only cookies and a server-side service proof. Application backends call a separate Fastify inference route using individual application keys. The dashboard has no database connection or provider credential.
+The pilot runs the control panel and gateway on loopback. The same-origin Next.js proxy forwards host-only cookies and a service proof to the gateway. The dashboard has no database connection or provider credential.
 
-Redis caches indexed key identity for 60 seconds and enforces shared login limits. Every admission locks the application row before reading active application, key and policy data from PostgreSQL. All key and application changes take an exclusive application row lock and clear affected cache entries. An invalidation failure or a stale cache entry cannot grant access.
+PostgreSQL stores login throttles shared across instances and the authoritative key and application status. Each instance keeps a bounded 60-second cache of key IDs indexed by a keyed fingerprint. Admission locks the app row and rechecks the database before every inference. A stale cached key cannot grant access after rotation, revocation or suspension.
 
-A locked budget-period row serializes admission. The same transaction counts UTC daily activity, checks concurrency, and creates a durable job with its associated reservation. Each job moves through RESERVED, DISPATCHED, READY, PENDING or SETTLED. The engine writes DISPATCHED before contacting the provider and records a generation ID as soon as it is available. The worker accumulates one usage record per request and applies the provider charge and releases its reservation in a single transaction. An expired job that never reached DISPATCHED is safe to release. Dispatched requests with uncertain cost keep their reservation and are retried only for metadata reconciliation.
+A locked budget-period row serializes reservations and UTC daily quota accounting. The same transaction creates a durable outbox job. The gateway records dispatch before requesting inference and persists the generation ID when available. Its own process settles the completed job, and subsequent eligible traffic scans for due work. Settlement uses idempotent updates in PostgreSQL and atomically records known provider cost and clears the reservation. Unknown costs retain their reservations through restarts.
 
-The worker polls PostgreSQL and updates its heartbeat. Redis is external to financial state, so Redis restarts cannot clear reservations or financial counters. HTTPS pooled provider connections are shared across requests. The first-token timer starts at gateway handling and the admission timer measures gateway processing separately. Provider routing and time to first token outside the local fixture remain to be measured after deployment.
+Idle instances perform no periodic database work. A limited recovery batch runs on inference and authenticated analytics traffic. An idle pilot can therefore show pending jobs until it next receives eligible traffic. No external scheduler or cache service is required.

@@ -23,6 +23,6 @@ Review READY and PENDING jobs if metrics are behind. Preserve unknown dispatched
 
 ## Retention and availability
 
-Usage and audit history persist across account or application changes. Before processing student identifiers, agree on a retention period with the Alsaf owner and arrange a reviewed archival and deletion policy. The engine never persists prompts or outputs. Review Neon backup retention and private Render Redis persistence for the selected plans. Losing Redis clears cached lookups and current login attempt windows while PostgreSQL preserves quotas, financial reservations and valid account state.
+Usage and audit history persist across account or application changes. Before processing student identifiers, agree on a retention period with the Alsaf owner and arrange a reviewed archival and deletion policy. The engine never persists prompts or outputs. Review Neon Free backup retention and quota limits before moving from a local database. PostgreSQL preserves login throttles, usage, quotas, financial reservations and account state through gateway restarts.
 
-Monitor liveness, readiness, worker heartbeat, failure rates, gateway processing, first-token latency and the unresolved-job count. A live health check confirms process availability. Readiness confirms dependencies and configured provider access. Provider reachability and success require a separate authorized smoke test.
+Monitor liveness, inference readiness, failure rates, gateway processing, first-token latency and the unresolved-job count. A live health check confirms process availability. Readiness confirms dependencies and configured provider access. Provider reachability and success require a separate authorized smoke test with the pilot billing controls verified.

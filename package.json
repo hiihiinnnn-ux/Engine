@@ -19,21 +19,19 @@
     "db:migrate": "prisma migrate deploy --schema packages/database/prisma/schema.prisma",
     "admin:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap.ts",
     "engine": "node --env-file-if-exists=.env --import tsx apps/engine/src/index.ts",
-    "worker": "node --env-file-if-exists=.env --import tsx apps/worker/src/index.ts",
     "dashboard": "pnpm --filter @alsaf/dashboard dev"
   },
   "dependencies": {
-    "@prisma/client": "6.19.3",
     "@fastify/cookie": "^11.0.2",
-    "@fastify/helmet": "^13.0.2",
     "@fastify/cors": "^11.2.0",
+    "@fastify/helmet": "^13.0.2",
     "@node-rs/argon2": "^2.0.2",
+    "@prisma/client": "6.19.3",
     "fastify": "^5.9.0",
-    "ioredis": "^5.8.2",
-    "undici": "^7.18.0",
-    "zod": "^4.2.1",
+    "prisma": "6.19.3",
     "tsx": "^4.21.0",
-    "prisma": "6.19.3"
+    "undici": "^7.18.0",
+    "zod": "^4.2.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",
@@ -41,9 +39,9 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "eslint": "^9.39.0",
-    "typescript-eslint": "^8.50.0",
     "prettier": "^3.7.0",
     "typescript": "~5.9.3",
+    "typescript-eslint": "^8.50.0",
     "vitest": "^4.0.0"
   }
 }

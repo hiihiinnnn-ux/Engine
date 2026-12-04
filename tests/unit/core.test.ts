@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { chat, sourceApps } from "../../packages/contracts/src/index";
 import {
   DOLLAR,
+  configuration,
   money,
   utcWindows,
 } from "../../packages/configuration/src/index";
@@ -17,7 +18,12 @@ import {
   revealKey,
 } from "../../packages/security/src/index";
 import { compose } from "../../apps/engine/src/ledger";
-import { packet, sse } from "../../packages/ai-provider/src/index";
+import {
+  openRouter,
+  packet,
+  sse,
+  verifyKeyBudget,
+} from "../../packages/ai-provider/src/index";
 import { fakeApps, sample } from "../support/fixture";
 
 describe("project security", () => {
@@ -127,4 +133,57 @@ describe("project security", () => {
       packet({ usage: { prompt_tokens: 4, completion_tokens: 3 } }).usage,
     ).toEqual({ inputTokens: 4, outputTokens: 3, cost: undefined });
   });
+});
+
+it("requires a capped monthly OpenRouter key with room for the reservation", () => {
+  const key = {
+    limit: 8,
+    limit_remaining: 0.1,
+    limit_reset: "monthly",
+    include_byok_in_limit: true,
+    byok_usage_monthly: 0,
+  };
+  expect(() => verifyKeyBudget({ data: key }, money("0.05"))).not.toThrow();
+  for (const invalid of [
+    { ...key, limit: 8.01 },
+    { ...key, limit: null },
+    { ...key, limit_reset: "weekly" },
+    { ...key, include_byok_in_limit: false },
+    { ...key, byok_usage_monthly: 0.01 },
+    { ...key, is_management_key: true },
+  ])
+    expect(() => verifyKeyBudget({ data: invalid }, 1n)).toThrow(
+      "SERVICE_UNAVAILABLE",
+    );
+  expect(() => verifyKeyBudget({ data: key }, money("0.2"))).toThrow(
+    "MONTHLY_BUDGET_EXCEEDED",
+  );
+});
+
+it("keeps OpenRouter disabled when an API key is present without explicit opt-in", async () => {
+  const secrets = Object.fromEntries(
+    [
+      "KEYS_ENCRYPTION_SECRET",
+      "KEYS_FINGERPRINT_SECRET",
+      "ACCESS_TOKEN_SECRET",
+      "REFRESH_TOKEN_SECRET",
+      "DASHBOARD_PROXY_SECRET",
+    ].map((key) => [key, randomBytes(32).toString("base64url")]),
+  );
+  const provider = openRouter(
+    configuration({
+      ...secrets,
+      NODE_ENV: "test",
+      DATABASE_URL: "postgresql://fixture/fixture",
+      OPENROUTER_API_KEY: "fixture",
+    }),
+  );
+  try {
+    expect(provider.ready()).toBe(false);
+    await expect(
+      provider.complete([], 1, false, new AbortController().signal, 1n).next(),
+    ).rejects.toThrow("SERVICE_UNAVAILABLE");
+  } finally {
+    await provider.close();
+  }
 });

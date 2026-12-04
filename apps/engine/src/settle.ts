@@ -1,5 +1,6 @@
 import { db, transaction } from "../../../packages/database/src/index";
 import type { Provider } from "../../../packages/ai-provider/src/index";
+import { pruneLoginThrottle } from "./login-throttle";
 
 export async function materialize(id: string, now = new Date()) {
   return transaction(async (tx) => {
@@ -81,4 +82,32 @@ export async function settleBatch(provider: Provider, now = new Date()) {
     }),
   );
   return jobs.length;
+}
+
+export function createRecovery(provider: Provider, onError: () => void) {
+  let nextScan = 0;
+  let nextPrune = 0;
+  let running: Promise<void> | undefined;
+
+  // Idle instances perform no background I/O. The database outbox survives restarts.
+  return async () => {
+    if (running) return running;
+    const now = performance.now();
+    if (now < nextScan) return;
+    nextScan = now + 5_000;
+
+    const tasks: Promise<unknown>[] = [settleBatch(provider)];
+    if (now >= nextPrune) {
+      nextPrune = now + 60_000;
+      tasks.push(pruneLoginThrottle());
+    }
+    running = Promise.allSettled(tasks)
+      .then((results) => {
+        if (results.some(({ status }) => status === "rejected")) onError();
+      })
+      .finally(() => {
+        running = undefined;
+      });
+    return running;
+  };
 }

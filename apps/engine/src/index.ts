@@ -15,7 +15,7 @@ async function main() {
         });
     });
   }
-  await app.listen({ port: config.PORT, host: "0.0.0.0" });
+  await app.listen({ port: config.PORT, host: config.HOST });
 }
 void main().catch(() => {
   console.error("Engine startup failed");

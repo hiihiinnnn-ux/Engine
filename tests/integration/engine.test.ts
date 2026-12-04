@@ -151,24 +151,46 @@ it("reserves the $8 budget across simultaneous requests and across engine instan
     data: { start: month, limit, spent: limit - 260_000_000n },
   });
   const second = await f.secondServer();
+  function gate() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+  const started = gate();
+  const release = gate();
+  const provider = fakeProvider();
+  f.provider(
+    fakeProvider({
+      async *complete(...args) {
+        started.resolve();
+        await release.promise;
+        yield* provider.complete(...args);
+      },
+    }),
+  );
+  const admitted = f.infer(key);
   try {
-    const requests = await Promise.all(
-      Array.from({ length: 8 }, (_, i) =>
+    await started.promise;
+    const rejected = await Promise.all(
+      Array.from({ length: 7 }, (_, i) =>
         f.infer(key, sample, i % 2 ? second : f.app),
       ),
     );
     expect(
-      requests.filter((request) => request.statusCode === 200),
-    ).toHaveLength(1);
-    expect(
-      requests
-        .filter((request) => request.statusCode === 429)
-        .map((res) => res.json().error.code),
-    ).toEqual(Array(7).fill("MONTHLY_BUDGET_EXCEEDED"));
+      rejected.map((res) => [res.statusCode, res.json().error.code]),
+    ).toEqual(Array(7).fill([429, "MONTHLY_BUDGET_EXCEEDED"]));
     const period = await f.db.budgetPeriod.findFirstOrThrow();
+    expect(period.reserved).toBeGreaterThan(0n);
     expect(period.spent + period.reserved <= limit).toBe(true);
   } finally {
-    await second.close();
+    release.resolve();
+    try {
+      expect((await admitted).statusCode).toBe(200);
+    } finally {
+      await second.close();
+    }
   }
 });
 it("releases a known provider rejection and reports sanitized errors", async () => {
@@ -199,13 +221,26 @@ it("preserves missing cost through a simulated engine restart and reconciles by 
   );
   const result = await f.infer(key);
   expect(result.json().usage).toBeNull();
-  const { settleBatch } = await import("../../apps/worker/src/settle");
   await f.app.close();
-  await settleBatch(fakeProvider(), new Date(Date.now() + 1_000));
   expect((await f.db.usageRecord.findFirstOrThrow()).cost).toBeNull();
   expect((await f.db.budgetPeriod.findFirstOrThrow()).reserved > 0n).toBe(true);
-  await settleBatch(fakeProvider(), new Date(Date.now() + 60_000));
-  expect((await f.db.usageRecord.findFirstOrThrow()).cost).toBe(900_000n);
+  await f.db.usageJob.update({
+    where: { id: result.json().id },
+    data: { nextAttempt: new Date(0) },
+  });
+  const restarted = await f.secondServer();
+  try {
+    expect((await f.db.usageRecord.findFirstOrThrow()).cost).toBeNull();
+    const analytics = await restarted.inject({
+      url: "/control/analytics",
+      headers: { ...f.headers, cookie: f.asAdmin },
+    });
+    expect(analytics.statusCode).toBe(200);
+    expect((await f.db.usageRecord.findFirstOrThrow()).cost).toBe(900_000n);
+    expect((await f.db.budgetPeriod.findFirstOrThrow()).reserved).toBe(0n);
+  } finally {
+    await restarted.close();
+  }
 });
 it("streams bytes before completion and leaves an interrupted generation recoverable", async () => {
   const key = await f.setupApp();

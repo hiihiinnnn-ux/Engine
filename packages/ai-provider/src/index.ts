@@ -1,6 +1,11 @@
 import { Pool } from "undici";
 import { z } from "zod";
-import { DOLLAR, money, type Config } from "../../configuration/src/index";
+import {
+  DOLLAR,
+  money,
+  utcWindows,
+  type Config,
+} from "../../configuration/src/index";
 import { ApiError, type Chat } from "../../contracts/src/index";
 
 export type Message =
@@ -21,6 +26,7 @@ export interface Provider {
     maxTokens: number,
     stream: boolean,
     signal: AbortSignal,
+    reservation: bigint,
   ): AsyncGenerator<ProviderEvent>;
   reconcile(generation: string, signal: AbortSignal): Promise<Usage | null>;
   close(): Promise<void>;
@@ -117,8 +123,42 @@ export async function* sse(
 }
 
 export class KnownProviderRejection extends ApiError {
-  constructor() {
-    super(502, "PROVIDER_ERROR");
+  constructor(status = 502, code = "PROVIDER_ERROR", retryAfter?: number) {
+    super(status, code, retryAfter);
+  }
+}
+
+const keyBudget = z.object({
+  data: z.object({
+    limit: z.number().positive(),
+    limit_remaining: z.number(),
+    limit_reset: z.literal("monthly"),
+    is_management_key: z.literal(false).optional(),
+    is_provisioning_key: z.literal(false).optional(),
+    include_byok_in_limit: z.literal(true),
+    byok_usage_monthly: z.literal(0),
+  }),
+});
+
+export function verifyKeyBudget(
+  details: unknown,
+  reservation: bigint,
+  now = new Date(),
+) {
+  const result = keyBudget.safeParse(details);
+  if (!result.success || money(result.data.data.limit) > 8n * DOLLAR)
+    throw new KnownProviderRejection(503, "SERVICE_UNAVAILABLE");
+  const remaining = result.data.data.limit_remaining;
+  if (remaining <= 0 || money(remaining) < reservation) {
+    const retryAfter = Math.max(
+      1,
+      Math.ceil((+utcWindows(now).nextMonth - +now) / 1_000),
+    );
+    throw new KnownProviderRejection(
+      429,
+      "MONTHLY_BUDGET_EXCEEDED",
+      retryAfter,
+    );
   }
 }
 
@@ -135,10 +175,27 @@ export function openRouter(config: Config): Provider {
     authorization: "Bearer " + apiKey,
     "content-type": "application/json",
   };
+  const enabled = Boolean(apiKey && config.OPENROUTER_ALLOW_BILLABLE_INFERENCE);
   return {
-    ready: () => Boolean(apiKey),
-    async *complete(messages, maxTokens, stream, signal) {
-      if (!apiKey) throw new KnownProviderRejection();
+    ready: () => enabled,
+    async *complete(messages, maxTokens, stream, signal, reservation) {
+      if (!enabled)
+        throw new KnownProviderRejection(503, "SERVICE_UNAVAILABLE");
+      let details: unknown;
+      try {
+        const { body, statusCode } = await pool.request({
+          path: "/api/v1/key",
+          method: "GET",
+          headers,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(4_000)]),
+        });
+        if (statusCode !== 200) body.destroy();
+        else details = await body.json();
+      } catch {
+        // A failed metadata request never starts a generation.
+        throw new KnownProviderRejection(503, "SERVICE_UNAVAILABLE");
+      }
+      verifyKeyBudget(details, reservation);
       const { body, statusCode } = await pool.request({
         path: "/api/v1/chat/completions",
         method: "POST",

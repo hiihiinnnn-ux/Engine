@@ -1,6 +1,6 @@
 # Security and privacy
 
-- Passwords use Argon2id with independent salts. Access cookies expire after ten minutes. Refresh tokens are stored as keyed fingerprints, rotate on every use and revoke the session on reuse. Login counters apply to the verified proxy client IP and a keyed email fingerprint.
+- Passwords use Argon2id with independent salts. Access cookies expire after ten minutes. Refresh tokens are stored as keyed fingerprints, rotate on every use and revoke the session on reuse. PostgreSQL applies atomic login limits across instances using separate keyed fingerprints of the verified proxy client IP and normalized email. Expired counters are cleaned in bounded, traffic-driven batches.
 - Dashboard cookies are host-only, HttpOnly, SameSite=Strict and Secure over HTTPS. Mutations require the configured dashboard origin, a custom CSRF header and the dashboard server proof. Authorization reads the current account and session from PostgreSQL.
 - Application credentials use AES-256-GCM, random nonces and an independent HMAC index. Stored wrapping is bound to the application and key version. Rotation and revocation share the same PostgreSQL locking protocol as inference admission. The audit records use of the product’s Copy button, including authorization to retrieve the key. Copying by other means is outside this audit.
 - The gateway validates requests and enforces size, rate and concurrency limits. SQL parameters are bound. Its Alsaf integration uses a fixed HTTPS origin, rejects redirects and validates the complete bounded response. Application logos load in the browser with no referrer.
@@ -8,4 +8,4 @@
 - Prompts and outputs are transient within the gateway. OpenRouter receives message content for inference. Tenant prompt logging should be disabled. The provider-side data-collection rule is deny. Verify account settings and model routing before handling student content. The exact model was absent from the public ZDR endpoint list at verification, so no zero-retention claim applies.
 - A credential was distributed in plaintext with the original specification. Coordinate rotation before production and replace it in the project’s private environment.
 
-Use distinct database roles for schema changes and runtime. Restrict the runtime role to the privileges in [the role setup](../packages/database/runtime-role.sql). Host the Redis endpoint privately with persistence and no eviction. Keep usage and account exports within approved operational access.
+Use distinct database roles for schema changes and runtime. Restrict the runtime role to the privileges in [the role setup](../packages/database/runtime-role.sql). Keep usage and account exports within approved operational access.
