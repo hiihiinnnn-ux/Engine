@@ -15,11 +15,13 @@
     "test:integration": "vitest run tests/integration tests/security",
     "test:e2e": "playwright test",
     "test:performance": "vitest run tests/performance",
+    "test:runtime": "vitest run tests/runtime",
     "db:generate": "prisma generate --schema packages/database/prisma/schema.prisma",
     "db:migrate": "prisma migrate deploy --schema packages/database/prisma/schema.prisma",
     "admin:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap.ts",
     "engine": "node --env-file-if-exists=.env --import tsx apps/engine/src/index.ts",
-    "dashboard": "pnpm --filter @alsaf/dashboard dev"
+    "dashboard": "pnpm --filter @alsaf/dashboard dev",
+    "public:start": "node --env-file-if-exists=.env --import tsx apps/dashboard/runtime/start-public.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

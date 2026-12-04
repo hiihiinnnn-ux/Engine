@@ -1,6 +1,6 @@
 # Testing
 
-CI runs only on the public repository's standard GitHub-hosted runner. It uploads no artifacts and uses no dependency cache. It uses a PostgreSQL 17 container with an isolated alsaf_test database on loopback. Fixtures reset that database. The provider fixture never requires an OpenRouter key. The Playwright fixture uses a built dashboard, same-origin proxy, live local Fastify listener and a real PostgreSQL database.
+CI runs only on the public repository's standard GitHub-hosted runner. It uploads no artifacts and uses no dependency cache. It uses a PostgreSQL 17 container with an isolated alsaf_test database on loopback. Fixtures reset that database. The provider fixture never requires an OpenRouter key. Playwright uses the production-shaped public Node ingress, built dashboard, internal Fastify listener and a real PostgreSQL database.
 
 ```sh
 pnpm format:check
@@ -11,6 +11,7 @@ pnpm db:migrate
 pnpm test
 pnpm test:integration
 pnpm test:performance
+pnpm test:runtime
 pnpm build
 pnpm exec playwright install chromium
 pnpm test:e2e

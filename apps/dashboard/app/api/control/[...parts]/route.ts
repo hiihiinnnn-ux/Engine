@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
+import { verifiedClientAddress } from "../../../../src/client-address";
 
 type Params = { params: Promise<{ parts: string[] }> };
 const targets = [
@@ -28,7 +29,8 @@ async function proxy(request: NextRequest, context: Params) {
   )
     return fail("NOT_FOUND", 404);
   const dashboard = process.env.DASHBOARD_URL ?? "http://localhost:3000";
-  const engine = process.env.ENGINE_PUBLIC_URL;
+  const localEngine = process.env.ENGINE_INTERNAL_URL;
+  const engine = localEngine ?? process.env.ENGINE_PUBLIC_URL;
   const secret = process.env.DASHBOARD_PROXY_SECRET;
   if (!engine || !secret) return fail("SERVICE_UNAVAILABLE", 503);
   if (
@@ -43,9 +45,11 @@ async function proxy(request: NextRequest, context: Params) {
       const value = request.headers.get(name);
       if (value) forward.set(name, value);
     }
-    const client = process.env.VERCEL
-      ? request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim()
-      : "127.0.0.1";
+    const client = localEngine
+      ? verifiedClientAddress(request.headers, secret)
+      : process.env.VERCEL
+        ? request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim()
+        : "127.0.0.1";
     if (!client || !isIP(client)) return fail("SERVICE_UNAVAILABLE", 503);
     forward.set("x-alsaf-client-ip", client);
     let body: ArrayBuffer | undefined;

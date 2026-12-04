@@ -1,6 +1,6 @@
 # Alsaf AI Engine
 
-Alsaf’s server-to-server AI gateway and control panel for mini applications. The zero-infrastructure-cost pilot uses the existing machine and PostgreSQL. The dashboard defaults to Arabic with English and accessible theme controls.
+Alsaf’s server-to-server AI gateway and control panel for mini applications. The [public zero-cost deployment](docs/DEPLOYMENT.md) serves the gateway and dashboard on one HTTPS origin. The dashboard defaults to Arabic with English and accessible theme controls.
 
 - [Specification](docs/SPECIFICATION.md)
 - [Architecture](docs/ARCHITECTURE.md)

@@ -1,5 +1,5 @@
 import { configuration } from "../../packages/configuration/src/index";
-import { createServer } from "../../apps/engine/src/server";
+import { startPublicRuntime } from "../../apps/dashboard/runtime/public-runtime";
 import {
   fakeApps,
   fakeProvider,
@@ -10,6 +10,7 @@ import {
 async function run() {
   const config = configuration(
     testEnvironment({
+      PORT: "4310",
       DASHBOARD_PROXY_SECRET: process.env.DASHBOARD_PROXY_SECRET,
       DASHBOARD_URL: process.env.DASHBOARD_URL,
       ENGINE_PUBLIC_URL: process.env.ENGINE_PUBLIC_URL,
@@ -17,7 +18,7 @@ async function run() {
   );
   const { db } = await resetFixture();
   const provider = fakeProvider();
-  const app = await createServer(config, {
+  const app = await startPublicRuntime(config, {
     provider,
     loadApps: async () => ({
       mini_apps: [
@@ -30,7 +31,6 @@ async function run() {
     process.once(signal, () => {
       void app.close().then(() => db.$disconnect());
     });
-  await app.listen({ host: "127.0.0.1", port: 4311 });
 }
 void run().catch(() => {
   console.error("Fixture server failed");

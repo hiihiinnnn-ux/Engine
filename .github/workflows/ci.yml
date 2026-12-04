@@ -50,6 +50,7 @@ jobs:
       - run: pnpm test
       - run: pnpm test:integration
       - run: pnpm test:performance
+      - run: pnpm test:runtime
       - run: pnpm audit --audit-level high
       - run: node scripts/scan-index.mjs
       - uses: gitleaks/gitleaks-action@v2

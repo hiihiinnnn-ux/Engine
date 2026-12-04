@@ -2,7 +2,7 @@
 
 ## Endpoints
 
-The zero-cost pilot runs locally. Hosted engine, dashboard, health and OpenAPI URLs require a verified zero-cost deployment. Once assigned, use the engine origin for /v1/chat/completions, /openapi.json, /health/live and /health/ready. Share those origins with the team before updating the Alsaf allowlist.
+Use the [public deployment](DEPLOYMENT.md) origin for the dashboard, /v1/chat/completions, /openapi.json, /health/live and /health/ready. Share the assigned HTTPS origin with the team before updating the Alsaf allowlist.
 
 ## Call from the mini-application backend
 
