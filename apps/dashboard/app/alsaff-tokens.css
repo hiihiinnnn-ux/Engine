@@ -1,0 +1,15 @@
+:root {
+  --saff-saff-blue: #3d6fe6;
+  --saff-deep-ink: #0e1a3b;
+  --saff-peach: #f9a68a;
+  --saff-coral: #ff7a59;
+  --saff-sky: #dce7fb;
+  --saff-cloud: #f5f8ff;
+  --saff-slate: #6b7799;
+  --saff-white: #ffffff;
+  --saff-gradient-blue: linear-gradient(135deg, #5b8cff, #2a55cc);
+  --saff-gradient-peach: linear-gradient(135deg, #ffc6ae, #f48a68);
+  --saff-radius-card: 22px;
+  --saff-radius-pill: 999px;
+  --saff-font: "Readex Pro", system-ui, sans-serif;
+}

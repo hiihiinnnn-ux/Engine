@@ -1,0 +1,49 @@
+{
+  "name": "alsaf-ai-engine",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "build": "pnpm db:generate && pnpm typecheck && pnpm --filter @alsaf/dashboard build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration tests/security",
+    "test:e2e": "playwright test",
+    "test:performance": "vitest run tests/performance",
+    "db:generate": "prisma generate --schema packages/database/prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema packages/database/prisma/schema.prisma",
+    "admin:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap.ts",
+    "engine": "node --env-file-if-exists=.env --import tsx apps/engine/src/index.ts",
+    "worker": "node --env-file-if-exists=.env --import tsx apps/worker/src/index.ts",
+    "dashboard": "pnpm --filter @alsaf/dashboard dev"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/helmet": "^13.0.2",
+    "@fastify/cors": "^11.2.0",
+    "@node-rs/argon2": "^2.0.2",
+    "fastify": "^5.9.0",
+    "ioredis": "^5.8.2",
+    "undici": "^7.18.0",
+    "zod": "^4.2.1",
+    "tsx": "^4.21.0",
+    "prisma": "6.19.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.39.0",
+    "typescript-eslint": "^8.50.0",
+    "prettier": "^3.7.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  }
+}

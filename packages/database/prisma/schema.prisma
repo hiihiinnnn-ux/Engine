@@ -1,0 +1,188 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
+}
+enum Role {
+  ADMIN
+  DEVELOPER
+}
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+enum AppStatus {
+  ACTIVE
+  STOPPED
+  MISSING
+}
+enum KeyStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+enum JobState {
+  RESERVED
+  DISPATCHED
+  READY
+  PENDING
+  SETTLED
+}
+model Account {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique
+  passwordHash String
+  role Role
+  status AccountStatus @default(ACTIVE)
+  mustChangePassword Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  sessions Session[]
+  audits AuditLog[]
+}
+model Session {
+  id String @id @default(uuid()) @db.Uuid
+  accountId String @db.Uuid
+  account Account @relation(fields: [accountId], references: [id])
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  tokens RefreshToken[]
+  @@index([accountId, revokedAt])
+  @@index([expiresAt])
+}
+model RefreshToken {
+  fingerprint String @id
+  sessionId String @db.Uuid
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  usedAt DateTime? @db.Timestamptz(3)
+  @@index([sessionId])
+}
+model MiniApp {
+  id String @id
+  name String
+  description String
+  logoUrl String?
+  sourceStatus AppStatus
+  sourceUpdatedAt DateTime @db.Timestamptz(3)
+  enabled Boolean @default(false)
+  settings AppSettings?
+  apiKeys AppKey[]
+  jobs UsageJob[]
+  usage UsageRecord[]
+  appCounters DailyAppCounter[]
+  userCounters DailyUserCounter[]
+}
+model AppSettings {
+  appId String @id
+  app MiniApp @relation(fields: [appId], references: [id])
+  dailyLimit Int @default(200)
+  userDailyLimit Int @default(20)
+  maxOutput Int @default(512)
+  instructions String @default("")
+}
+model AppKey {
+  id String @id @default(uuid()) @db.Uuid
+  appId String
+  app MiniApp @relation(fields: [appId], references: [id])
+  fingerprint String @unique
+  wrapped String?
+  masked String
+  version Int
+  status KeyStatus @default(ACTIVE)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([appId, version])
+}
+model BudgetPeriod {
+  start DateTime @id @db.Date
+  limit BigInt
+  reserved BigInt @default(0)
+  spent BigInt @default(0)
+  jobs UsageJob[]
+}
+model UsageJob {
+  id String @id @db.Uuid
+  appId String
+  app MiniApp @relation(fields: [appId], references: [id])
+  userId String
+  periodStart DateTime @db.Date
+  period BudgetPeriod @relation(fields: [periodStart], references: [start])
+  estimate BigInt
+  state JobState @default(RESERVED)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  nextAttempt DateTime @default(now()) @db.Timestamptz(3)
+  attempts Int @default(0)
+  generation String? @unique
+  outcome String?
+  inputTokens Int?
+  outputTokens Int?
+  cost BigInt?
+  gatewayMs Int?
+  latencyMs Int?
+  firstTokenMs Int?
+  record UsageRecord?
+  @@index([state, nextAttempt])
+}
+model UsageRecord {
+  requestId String @id @db.Uuid
+  job UsageJob @relation(fields: [requestId], references: [id])
+  appId String
+  app MiniApp @relation(fields: [appId], references: [id])
+  userId String
+  outcome String
+  inputTokens Int?
+  outputTokens Int?
+  cost BigInt?
+  gatewayMs Int?
+  latencyMs Int?
+  firstTokenMs Int?
+  createdAt DateTime @db.Timestamptz(3)
+  @@index([createdAt])
+  @@index([appId, createdAt])
+}
+model DailyAppCounter {
+  day DateTime @db.Date
+  appId String
+  app MiniApp @relation(fields: [appId], references: [id])
+  count Int @default(0)
+  @@id([day, appId])
+}
+model DailyUserCounter {
+  day DateTime @db.Date
+  appId String
+  app MiniApp @relation(fields: [appId], references: [id])
+  userId String
+  count Int @default(0)
+  @@id([day, appId, userId])
+}
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String? @db.Uuid
+  actor Account? @relation(fields: [actorId], references: [id])
+  action String
+  target String?
+  result String
+  requestId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt, id])
+  @@index([action, createdAt])
+}
+model SyncRun {
+  id String @id @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  success Boolean
+  added Int @default(0)
+  updated Int @default(0)
+  disabled Int @default(0)
+  @@index([success, createdAt])
+}
+model EngineSettings {
+  id Int @id @default(1)
+  instructions String @default("")
+  paused Boolean @default(false)
+  workerHeartbeat DateTime? @db.Timestamptz(3)
+}

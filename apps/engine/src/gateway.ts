@@ -1,0 +1,225 @@
+import { once } from "node:events";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import {
+  type Provider,
+  type MeasuredUsage,
+  KnownProviderRejection,
+} from "../../../packages/ai-provider/src/index";
+import { DOLLAR, type Config } from "../../../packages/configuration/src/index";
+import { ApiError } from "../../../packages/contracts/src/index";
+import {
+  admit,
+  enqueueSettlement,
+  findKey,
+  markDispatched,
+  rememberGeneration,
+  type KeyLookup,
+} from "./ledger";
+import type { Cache } from "./redis";
+
+function usageResponse(usage: MeasuredUsage | undefined) {
+  if (!usage) return null;
+  const money =
+    usage.cost === undefined
+      ? null
+      : (usage.cost / DOLLAR).toString() +
+        "." +
+        (usage.cost % DOLLAR).toString().padStart(12, "0");
+  return {
+    prompt_tokens: usage.inputTokens,
+    completion_tokens: usage.outputTokens,
+    total_tokens: usage.inputTokens + usage.outputTokens,
+    cost_usd: money,
+  };
+}
+
+export function gateway(
+  app: FastifyInstance,
+  config: Config,
+  cache: Cache,
+  provider: Provider,
+) {
+  const lookups = new WeakMap<
+    FastifyRequest,
+    { key: KeyLookup; begin: number }
+  >();
+  app.post(
+    "/v1/chat/completions",
+    {
+      onRequest: async (request) => {
+        const begin = performance.now();
+        lookups.set(request, {
+          begin,
+          key: await findKey(cache, config, request.headers.authorization),
+        });
+      },
+    },
+    async (request, reply) => {
+      const lookup = lookups.get(request);
+      if (!lookup) throw new ApiError(503, "SERVICE_UNAVAILABLE");
+      const { key, begin } = lookup;
+      const data = await admit(
+        request.body,
+        key,
+        config,
+        request.id,
+        begin,
+        provider.ready(),
+      );
+      await markDispatched(request.id, config.PROVIDER_TIMEOUT_MS);
+      const disconnect = new AbortController();
+      const timed = AbortSignal.timeout(config.PROVIDER_TIMEOUT_MS);
+      const signal = AbortSignal.any([timed, disconnect.signal]);
+      const onClose = () => {
+        if (!reply.raw.writableFinished) disconnect.abort();
+      };
+      reply.raw.once("close", onClose);
+
+      let generation: string | undefined;
+      let usage: MeasuredUsage | undefined;
+      let content = "";
+      let finish = "stop";
+      let firstToken: number | undefined;
+      let dispatchedAt = 0;
+      let streaming = false;
+      let done = false;
+      const envelope = {
+        id: request.id,
+        model: config.AI_MODEL,
+        created: Math.floor(Date.now() / 1_000),
+      };
+      const send = async (data: string | object) => {
+        signal.throwIfAborted();
+        if (!streaming) {
+          reply.hijack();
+          reply.raw.writeHead(200, {
+            ...Object.fromEntries(
+              Object.entries(reply.getHeaders()).filter(
+                ([, value]) => value !== undefined,
+              ),
+            ),
+            "content-type": "text/event-stream; charset=utf-8",
+            "cache-control": "no-store, no-transform",
+            "x-accel-buffering": "no",
+          });
+          streaming = true;
+        }
+        const buffer =
+          "data: " +
+          (typeof data === "string" ? data : JSON.stringify(data)) +
+          "\n\n";
+        if (!reply.raw.write(buffer))
+          await once(reply.raw, "drain", { signal });
+      };
+
+      try {
+        dispatchedAt = performance.now();
+        for await (const event of provider.complete(
+          data.messages,
+          data.maxTokens,
+          data.stream,
+          signal,
+        )) {
+          if (event.generation && !generation) {
+            generation = event.generation;
+            // Store the upstream ID even if the client disconnects before usage is reported.
+            await rememberGeneration(request.id, generation);
+          }
+          if (event.usage) usage = event.usage;
+          if (event.finish) finish = event.finish;
+          if (event.content) {
+            firstToken ??= Math.round(performance.now() - begin);
+            if (data.stream)
+              await send({
+                ...envelope,
+                object: "chat.completion.chunk",
+                choices: [
+                  {
+                    index: 0,
+                    delta: { content: event.content },
+                    finish_reason: null,
+                  },
+                ],
+              });
+            else content += event.content;
+          }
+          if (event.done) done = true;
+        }
+        if (!done) throw new ApiError(502, "PROVIDER_ERROR");
+        await enqueueSettlement(request.id, {
+          ...usage,
+          outcome: "SUCCESS",
+          firstTokenMs: firstToken,
+          latencyMs: Math.round(performance.now() - begin),
+        });
+        if (data.stream) {
+          await send({
+            ...envelope,
+            object: "chat.completion.chunk",
+            choices: [{ index: 0, delta: {}, finish_reason: finish }],
+            usage: usageResponse(usage),
+          });
+          await send("[DONE]");
+          reply.raw.end();
+          return;
+        }
+        return {
+          ...envelope,
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content },
+              finish_reason: finish,
+            },
+          ],
+          usage: usageResponse(usage),
+        };
+      } catch (error) {
+        const failure = disconnect.signal.aborted
+          ? new ApiError(499, "CLIENT_DISCONNECTED")
+          : timed.aborted
+            ? new ApiError(504, "PROVIDER_TIMEOUT")
+            : error instanceof ApiError
+              ? error
+              : new ApiError(502, "PROVIDER_ERROR");
+        await enqueueSettlement(request.id, {
+          ...usage,
+          cost:
+            usage?.cost ??
+            (error instanceof KnownProviderRejection ? 0n : undefined),
+          outcome: failure.code,
+          firstTokenMs: firstToken,
+          latencyMs: Math.round(performance.now() - begin),
+        }).catch(() =>
+          request.log.error({ event: "usage_outbox_update_failed" }),
+        );
+        if (streaming) {
+          if (!reply.raw.destroyed && !reply.raw.writableEnded) {
+            reply.raw.end(
+              "data: " +
+                JSON.stringify({
+                  error: { code: failure.code, request_id: request.id },
+                }) +
+                "\n\n",
+            );
+          }
+          return;
+        }
+        if (disconnect.signal.aborted) {
+          reply.hijack();
+          return;
+        }
+        throw failure;
+      } finally {
+        reply.raw.off("close", onClose);
+        request.log.info({
+          event: "inference_completed",
+          elapsed_ms: Math.round(performance.now() - begin),
+          gateway_pre_provider_ms: Math.round(dispatchedAt - begin),
+          first_token_ms: firstToken,
+        });
+      }
+    },
+  );
+}

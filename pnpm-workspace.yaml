@@ -1,0 +1,11 @@
+packages:
+  - apps/dashboard
+overrides:
+  "@prisma/config@6.19.3>deepmerge-ts": "8.0.2"
+  "@prisma/config@6.19.3>effect": "^3.22.1"
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - prisma
+  - esbuild
+  - sharp

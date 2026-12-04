@@ -1,0 +1,227 @@
+import { afterAll, afterEach, beforeEach, expect, it } from "vitest";
+import { KnownProviderRejection } from "../../packages/ai-provider/src/index";
+import { utcWindows } from "../../packages/configuration/src/index";
+import {
+  fakeApps,
+  fakeProvider,
+  localFixture,
+  sample,
+  DEMO_PASSWORD,
+  changedPassword,
+} from "../support/fixture";
+
+let f: Awaited<ReturnType<typeof localFixture>>;
+beforeEach(async () => {
+  f = await localFixture();
+});
+afterEach(async () => {
+  await f?.close();
+});
+afterAll(async () => {
+  const { db } = await import("../../packages/database/src/index");
+  await db.$disconnect();
+});
+
+it("authenticates dashboard roles, forces a temporary password change, and revokes sessions on change", async () => {
+  const created = await f.control("developers", "POST", f.asAdmin, {
+    email: "new@fixture.test",
+    password: DEMO_PASSWORD,
+  });
+  expect(created.statusCode).toBe(201);
+  const login = await f.control("auth/login", "POST", "", {
+    email: "new@fixture.test",
+    password: DEMO_PASSWORD,
+  });
+  expect(login.json().mustChangePassword).toBe(true);
+  const session = login.cookies
+    .map(({ name, value }) => name + "=" + value)
+    .join("; ");
+  expect((await f.control("settings", "GET", session)).json().error.code).toBe(
+    "PASSWORD_CHANGE_REQUIRED",
+  );
+  expect(
+    (
+      await f.control("auth/password", "POST", session, {
+        current: DEMO_PASSWORD,
+        password: changedPassword,
+      })
+    ).statusCode,
+  ).toBe(204);
+  expect((await f.control("auth/me", "GET", session)).statusCode).toBe(401);
+  expect(
+    (
+      await f.control("auth/login", "POST", "", {
+        email: "new@fixture.test",
+        password: changedPassword,
+      })
+    ).json().role,
+  ).toBe("DEVELOPER");
+});
+it("rotates refresh tokens and revokes a session if the used token is presented again", async () => {
+  const refresh = await f.control("auth/refresh", "POST", f.asDev);
+  expect(refresh.statusCode).toBe(200);
+  const session = refresh.cookies
+    .map(({ name, value }) => name + "=" + value)
+    .join("; ");
+  expect(session).not.toBe(f.asDev);
+  expect((await f.control("auth/refresh", "POST", f.asDev)).statusCode).toBe(
+    401,
+  );
+  expect((await f.control("auth/me", "GET", session)).statusCode).toBe(401);
+});
+it("synchronizes metadata and preserves historical keys and disabled local access", async () => {
+  const key = await f.setupApp();
+  const result = await f.infer(key);
+  expect(result.statusCode).toBe(200);
+  await f.settle();
+  f.source({
+    mini_apps: [
+      { ...fakeApps[0], name: "Renamed" },
+      { ...fakeApps[1], id: "third" },
+    ],
+  });
+  expect((await f.sync()).json()).toMatchObject({
+    added: 1,
+    updated: 1,
+    disabled: 1,
+  });
+  expect((await f.keyAction("reveal")).json().key).toBe(key);
+  await f.activate("sample", { enabled: false });
+  f.source({ mini_apps: fakeApps });
+  await f.sync();
+  expect((await f.infer(key)).json().error.code).toBe("APP_DISABLED");
+  expect(await f.db.usageRecord.count()).toBe(1);
+  expect(
+    (await f.db.miniApp.findUniqueOrThrow({ where: { id: "sample" } })).enabled,
+  ).toBe(false);
+});
+it("preserves the previous list on invalid or failed synchronization", async () => {
+  await f.setupApp();
+  const before = await f.db.miniApp.findMany({ orderBy: { id: "asc" } });
+  f.source({
+    mini_apps: [{ ...fakeApps[0], name: "Would change" }, { id: "broken" }],
+  });
+  expect((await f.sync()).json().error.code).toBe("SYNC_INVALID_RESPONSE");
+  expect(await f.db.miniApp.findMany({ orderBy: { id: "asc" } })).toEqual(
+    before,
+  );
+  expect(await f.db.syncRun.count({ where: { success: false } })).toBe(1);
+  expect(await f.db.auditLog.count({ where: { action: "SYNC_FAILED" } })).toBe(
+    1,
+  );
+});
+it("enforces per-user and per-app UTC daily quotas", async () => {
+  const key = await f.setupApp();
+  await f.activate("sample", { dailyLimit: 2, userDailyLimit: 1 });
+  expect((await f.infer(key)).statusCode).toBe(200);
+  const userLimit = await f.infer(key);
+  expect(userLimit.json().error.code).toBe("DAILY_USER_LIMIT_EXCEEDED");
+  expect(Number(userLimit.headers["retry-after"])).toBeGreaterThan(0);
+  expect(
+    (await f.infer(key, { ...sample, user_id: "second" })).statusCode,
+  ).toBe(200);
+  expect(
+    (await f.infer(key, { ...sample, user_id: "third" })).json().error.code,
+  ).toBe("DAILY_APP_LIMIT_EXCEEDED");
+});
+it("settles provider-reported cost once and persists only usage metadata", async () => {
+  const key = await f.setupApp();
+  const result = await f.infer(key);
+  expect(result.json().usage).toMatchObject({
+    prompt_tokens: 10,
+    completion_tokens: 2,
+    cost_usd: "0.000000900000",
+  });
+  await Promise.all([f.settle(), f.settle()]);
+  const stored = await f.db.usageRecord.findUniqueOrThrow({
+    where: { requestId: result.json().id },
+  });
+  expect(stored.cost).toBe(900_000n);
+  expect(Object.values(stored)).not.toContain(sample.messages[0].content);
+  expect(Object.values(stored)).not.toContain("أهلاً");
+  const period = await f.db.budgetPeriod.findFirstOrThrow();
+  expect(period.spent).toBe(900_000n);
+  expect(period.reserved).toBe(0n);
+});
+it("reserves the $8 budget across simultaneous requests and across engine instances", async () => {
+  const key = await f.setupApp();
+  const { month } = utcWindows(new Date());
+  const limit = f.config.MONTHLY_BUDGET_USD;
+  await f.db.budgetPeriod.create({
+    data: { start: month, limit, spent: limit - 260_000_000n },
+  });
+  const second = await f.secondServer();
+  try {
+    const requests = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        f.infer(key, sample, i % 2 ? second : f.app),
+      ),
+    );
+    expect(
+      requests.filter((request) => request.statusCode === 200),
+    ).toHaveLength(1);
+    expect(
+      requests
+        .filter((request) => request.statusCode === 429)
+        .map((res) => res.json().error.code),
+    ).toEqual(Array(7).fill("MONTHLY_BUDGET_EXCEEDED"));
+    const period = await f.db.budgetPeriod.findFirstOrThrow();
+    expect(period.spent + period.reserved <= limit).toBe(true);
+  } finally {
+    await second.close();
+  }
+});
+it("releases a known provider rejection and reports sanitized errors", async () => {
+  const key = await f.setupApp();
+  f.provider(
+    fakeProvider({
+      async *complete() {
+        yield* [];
+        throw new KnownProviderRejection();
+      },
+    }),
+  );
+  const response = await f.infer(key);
+  expect(response.statusCode).toBe(502);
+  expect(response.json().error.code).toBe("PROVIDER_ERROR");
+  await f.settle();
+  expect((await f.db.budgetPeriod.findFirstOrThrow()).reserved).toBe(0n);
+});
+it("preserves missing cost through a simulated engine restart and reconciles by generation ID", async () => {
+  const key = await f.setupApp();
+  f.provider(
+    fakeProvider({
+      async *complete() {
+        yield { generation: "fixture-recover", content: "fixture" };
+        yield { done: true };
+      },
+    }),
+  );
+  const result = await f.infer(key);
+  expect(result.json().usage).toBeNull();
+  const { settleBatch } = await import("../../apps/worker/src/settle");
+  await f.app.close();
+  await settleBatch(fakeProvider(), new Date(Date.now() + 1_000));
+  expect((await f.db.usageRecord.findFirstOrThrow()).cost).toBeNull();
+  expect((await f.db.budgetPeriod.findFirstOrThrow()).reserved > 0n).toBe(true);
+  await settleBatch(fakeProvider(), new Date(Date.now() + 60_000));
+  expect((await f.db.usageRecord.findFirstOrThrow()).cost).toBe(900_000n);
+});
+it("streams bytes before completion and leaves an interrupted generation recoverable", async () => {
+  const key = await f.setupApp();
+  f.provider(
+    fakeProvider({
+      async *complete() {
+        yield { generation: "interrupted", content: "أول" };
+        throw new Error("fixture transport interruption");
+      },
+    }),
+  );
+  const response = await f.infer(key, { ...sample, stream: true });
+  expect(response.headers["content-type"]).toContain("text/event-stream");
+  expect(response.body).toContain("أول");
+  expect(response.body).toContain("PROVIDER_ERROR");
+  expect(response.body).not.toContain("[DONE]");
+  await f.settle();
+  expect((await f.db.usageJob.findFirstOrThrow()).state).toBe("PENDING");
+});
