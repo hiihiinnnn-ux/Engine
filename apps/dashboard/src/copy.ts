@@ -287,7 +287,8 @@ export const dictionary = {
     restoreAccount: "Restore account",
     role: "Role",
     accountExists: "The account already exists. Use Reset password instead.",
-    accountRoleMismatch: "Select the deleted account’s original role to restore it.",
+    accountRoleMismatch:
+      "Select the deleted account’s original role to restore it.",
     accountForbidden: "Your account is not authorized to perform this action.",
     activate: "Activate account",
     suspend: "Suspend account",
