@@ -199,8 +199,7 @@ export const dictionary = {
       "Manage application keys and copy a server integration example.",
     analyticsIntro:
       "Explore requests, costs, and performance by application and date.",
-    developersIntro:
-      "Manage team accounts and their access to the dashboard.",
+    developersIntro: "Manage team accounts and dashboard access.",
     auditIntro: "Review sensitive actions, their actors, and their outcomes.",
     settingsIntro:
       "Review engine settings and update account and appearance preferences.",
