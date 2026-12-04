@@ -192,13 +192,12 @@ export function controlRoutes(
     return analytics(request.query, config, dependenciesReady());
   });
   app.get("/developers", async (request) => {
-    await account(request, config, ["ADMIN"]);
+    const actor = await account(request, config, ["ADMIN"]);
     const filters = parse(page, request.query);
     const where = {
-      role: "DEVELOPER" as const,
       email: filters.q ? { contains: filters.q } : undefined,
     };
-    const [rows, total] = await Promise.all([
+    const [rows, total, founder] = await Promise.all([
       db.account.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
@@ -207,24 +206,99 @@ export function controlRoutes(
         select: {
           id: true,
           email: true,
+          role: true,
           status: true,
           createdAt: true,
           mustChangePassword: true,
         },
       }),
       db.account.count({ where }),
+      db.account.findFirst({
+        where: { role: "ADMIN" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true },
+      }),
     ]);
-    return { rows, total, page: filters.page, pageSize };
+    const canManageAdmins = founder?.id === actor.id;
+    return {
+      rows: rows.map((row) => ({
+        ...row,
+        manageable:
+          row.id !== actor.id &&
+          row.id !== founder?.id &&
+          (row.role === "DEVELOPER" || canManageAdmins),
+      })),
+      canManageAdmins,
+      total,
+      page: filters.page,
+      pageSize,
+    };
   });
   app.post("/developers", async (request, reply) => {
     const actor = await account(request, config, ["ADMIN"]);
-    const input = parse(z.strictObject({ email, password }), request.body);
+    const input = parse(
+      z.strictObject({
+        email,
+        password,
+        role: z.enum(["ADMIN", "DEVELOPER"]).default("DEVELOPER"),
+      }),
+      request.body,
+    );
     const hash = await passwordHash(input.password);
     await transaction(async (tx) => {
-      const user = await tx.account.create({
-        data: { email: input.email, passwordHash: hash, role: "DEVELOPER" },
+      await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(653114903)`;
+      const founder = await tx.account.findFirst({
+        where: { role: "ADMIN" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true },
       });
-      await audit(tx, request.id, actor.id, "DEVELOPER_CREATED", user.id);
+      const current = await tx.account.findUnique({
+        where: { id: actor.id },
+        select: { role: true, status: true },
+      });
+      if (current?.role !== "ADMIN" || current.status !== "ACTIVE")
+        throw new ApiError(403, "FORBIDDEN");
+      const canManageAdmins = founder?.id === actor.id;
+      if (input.role === "ADMIN" && !canManageAdmins)
+        throw new ApiError(403, "FORBIDDEN");
+      const existing = await tx.account.findUnique({
+        where: { email: input.email },
+      });
+      const role = input.role;
+      if (existing) {
+        if (existing.status !== "DELETED")
+          throw new ApiError(409, "ALREADY_EXISTS");
+        if (
+          existing.id === founder?.id ||
+          (existing.role === "ADMIN" && !canManageAdmins)
+        )
+          throw new ApiError(403, "FORBIDDEN");
+        if (existing.role !== role)
+          throw new ApiError(409, "ACCOUNT_ROLE_MISMATCH");
+        await tx.account.update({
+          where: { id: existing.id },
+          data: {
+            status: "ACTIVE",
+            passwordHash: hash,
+            mustChangePassword: true,
+          },
+        });
+        await tx.session.updateMany({
+          where: { accountId: existing.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        await audit(tx, request.id, actor.id, role + "_RESTORED", existing.id);
+      } else {
+        const user = await tx.account.create({
+          data: {
+            email: input.email,
+            passwordHash: hash,
+            role,
+            mustChangePassword: true,
+          },
+        });
+        await audit(tx, request.id, actor.id, role + "_CREATED", user.id);
+      }
     });
     reply.code(201).send({ ok: true });
   });
@@ -247,15 +321,42 @@ export function controlRoutes(
       reset: undefined,
     } as const;
     await transaction(async (tx) => {
-      const changed = await tx.account.updateMany({
-        where: { id, role: "DEVELOPER", status: { not: "DELETED" } },
+      await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(653114903)`;
+      const founder = await tx.account.findFirst({
+        where: { role: "ADMIN" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true },
+      });
+      const current = await tx.account.findUnique({
+        where: { id: actor.id },
+        select: { role: true, status: true },
+      });
+      if (current?.role !== "ADMIN" || current.status !== "ACTIVE")
+        throw new ApiError(403, "FORBIDDEN");
+      const target = await tx.account.findUnique({ where: { id } });
+      if (!target || target.status === "DELETED")
+        throw new ApiError(404, "NOT_FOUND");
+      if (
+        id === founder?.id ||
+        (target.role === "ADMIN" && actor.id !== founder?.id)
+      )
+        throw new ApiError(403, "FORBIDDEN");
+      if (
+        target.role === "ADMIN" &&
+        target.status === "ACTIVE" &&
+        (action === "suspend" || action === "delete") &&
+        (await tx.account.count({ where: { role: "ADMIN", status: "ACTIVE" } })) <=
+          1
+      )
+        throw new ApiError(403, "FORBIDDEN");
+      await tx.account.update({
+        where: { id },
         data: {
           status: status[action],
           passwordHash: hash,
           mustChangePassword: hash ? true : undefined,
         },
       });
-      if (!changed.count) throw new ApiError(404, "NOT_FOUND");
       if (action !== "activate")
         await tx.session.updateMany({
           where: { accountId: id, revokedAt: null },
@@ -265,7 +366,7 @@ export function controlRoutes(
         tx,
         request.id,
         actor.id,
-        "DEVELOPER_" + action.toUpperCase(),
+        target.role + "_" + action.toUpperCase(),
         id,
       );
     });
