@@ -99,7 +99,7 @@ test("developer cannot access admin controls and temporary password accounts can
   await english(page);
   await login(page);
   await page.getByRole("link", { name: "Team Management" }).click();
-  await page.getByRole("button", { name: "Create developer" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Email").fill("browser-new@fixture.test");
   await dialog.getByLabel("Temporary password").fill(DEMO_PASSWORD);
@@ -153,4 +153,45 @@ test("a delayed request shows a skeleton and a failed request shows recovery", a
     page.getByRole("alert").filter({ hasText: "could not be completed" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+test("founder can reset and restore a secondary administrator from Team Management", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const email = "browser-admin@fixture.test";
+  await english(page);
+  await login(page);
+  await page.getByRole("link", { name: "Team Management" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Email").fill(email);
+  await dialog.getByLabel("Role").selectOption("ADMIN");
+  await dialog.getByLabel("Temporary password").fill(DEMO_PASSWORD);
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  const row = page.getByRole("row").filter({ hasText: email });
+  await expect(row).toContainText("Administrator");
+  await row.getByRole("button", { name: "Reset password" }).click();
+  await dialog.getByLabel("Temporary password").fill(changedPassword);
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog).toHaveCount(0);
+  const separate = await browser.newPage({ baseURL });
+  await english(separate);
+  await login(separate, email, changedPassword);
+  await expect(
+    separate.getByText(
+      "Change your temporary password before using the dashboard.",
+    ),
+  ).toBeVisible();
+  await row.getByRole("button", { name: "Delete account" }).click();
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(row).toContainText("Deleted");
+  await row.getByRole("button", { name: "Restore account" }).click();
+  await expect(dialog.getByLabel("Email")).toHaveValue(email);
+  await expect(dialog.getByLabel("Role")).toHaveValue("ADMIN");
+  await dialog.getByLabel("Temporary password").fill(DEMO_PASSWORD);
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(row).toContainText("Active");
+  await separate.close();
 });
