@@ -1,7 +1,7 @@
 {
   "buildpack": "node",
-  "installCommand": "pnpm install --frozen-lockfile --prod=false",
-  "startCommand": "pnpm public:start",
+  "installCommand": "npm exec --yes --package=pnpm@10.34.9 -- pnpm install --frozen-lockfile --prod=false",
+  "startCommand": "npm run public:start",
   "next": {
     "standalone": false
   }

@@ -6,7 +6,7 @@
     "node": ">=24 <27"
   },
   "scripts": {
-    "build": "pnpm db:generate && pnpm typecheck && pnpm --filter @alsaf/dashboard build",
+    "build": "npm run db:generate && npm run typecheck && npm --prefix apps/dashboard run build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
