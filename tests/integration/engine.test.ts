@@ -292,7 +292,9 @@ it("resets and restores a secondary administrator without reusing old sessions",
   const replacement = await login(changedPassword);
   expect(replacement.statusCode).toBe(200);
   expect(replacement.json().mustChangePassword).toBe(true);
-  expect((await create(DEMO_PASSWORD)).json().error.code).toBe("ALREADY_EXISTS");
+  expect((await create(DEMO_PASSWORD)).json().error.code).toBe(
+    "ALREADY_EXISTS",
+  );
   expect(
     (await f.control(endpoint + "delete", "POST", f.asAdmin)).statusCode,
   ).toBe(200);
