@@ -109,6 +109,16 @@ test("service limits work in both languages and keep developer views scoped", as
   await expect(page.getByText(/^Pending ·/)).toBeVisible();
   await update("Reset to approved defaults");
   await expect(output).toHaveValue("512");
+  await navigate(page, "Integration Docs", isMobile);
+  await expect(
+    page.getByRole("button", { name: "Copy for coding agent" }),
+  ).toBeVisible();
+  await page.getByLabel("Language", { exact: true }).selectOption("ar");
+  await expect(
+    page.getByRole("heading", { name: "وثائق الربط", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("اللغة", { exact: true }).selectOption("en");
+  await navigate(page, "Service Limits", isMobile);
   await page.getByLabel("Language", { exact: true }).selectOption("ar");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(
@@ -270,6 +280,16 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
   const copyKey = lab.getByRole("button", { name: "Copy", exact: true });
   await copyKey.click();
   await expect(copyKey).toHaveAttribute("data-copy-state", "copied");
+  await navigate(page, "Integration Docs", isMobile);
+  const envExample = page.locator("#docs-environment pre");
+  await expect(envExample).toContainText("MINI_APP_ENGINE_KEY");
+  await expect(
+    page.getByRole("link", { name: "OpenAPI schema" }),
+  ).toHaveAttribute("href", "/openapi.json");
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download guide (Markdown)" }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toBe("alsaf-engine-integration-en.md");
   await navigate(page, "Analytics", isMobile);
   await navigate(page, "Overview", isMobile);
   await page.goto("/overview");
