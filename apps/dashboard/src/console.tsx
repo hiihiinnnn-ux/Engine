@@ -66,6 +66,8 @@ function Dashboard({ section }: { section: Section }) {
   const [toast, setToast] = useState<{ text: string; error: boolean }>();
   const sessionRequest = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const focusHeading = useRef(false);
   const t = dictionary[locale];
 
@@ -101,8 +103,30 @@ function Dashboard({ section }: { section: Section }) {
     applyTheme(saved === "light" || saved === "dark" ? saved : "system");
   }, []);
   useEffect(() => {
+    setOpen(false);
     void load();
   }, [section]);
+  useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (sidebar.current?.contains(target)) return;
+      if (menuButton.current?.contains(target)) return;
+      setOpen(false);
+    }
+    function dismissEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      menuButton.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("keydown", dismissEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("keydown", dismissEscape);
+    };
+  }, [open]);
   useEffect(() => {
     if (!focusHeading.current) return;
     window.scrollTo(0, 0);
@@ -118,6 +142,7 @@ function Dashboard({ section }: { section: Section }) {
   const refresh = () => setRevision((current) => current + 1);
   const signedOut = () => {
     sessionRequest.current++;
+    setOpen(false);
     setUser(null);
   };
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -300,7 +325,11 @@ function Dashboard({ section }: { section: Section }) {
   }
   return (
     <div className="layout">
-      <aside className={open ? "sidebar open" : "sidebar"}>
+      <aside
+        ref={sidebar}
+        id="dashboard-sidebar"
+        className={open ? "sidebar open" : "sidebar"}
+      >
         <div className="sidebar-brand">
           <Brand label={t.logo} />
           <span>{t.brand}</span>
@@ -343,8 +372,10 @@ function Dashboard({ section }: { section: Section }) {
           <div className="row-inline">
             <button
               type="button"
+              ref={menuButton}
               className="icon-button mobile-menu"
-              onClick={() => setOpen(!open)}
+              onClick={() => setOpen((value) => !value)}
+              aria-controls="dashboard-sidebar"
               aria-expanded={open}
               aria-label={t.menu}
             >
