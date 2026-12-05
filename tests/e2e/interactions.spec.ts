@@ -14,7 +14,10 @@ test.beforeEach(async () => {
 async function navigate(page: Page, section: string, mobile: boolean) {
   if (mobile)
     await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await page.getByRole("link", { name: section, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Control panel" })
+    .getByRole("link", { name: section, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: section, exact: true }),
   ).toBeVisible();
