@@ -337,8 +337,7 @@ test("mobile navigation closes on outside taps and Escape", async ({
     const bounds = await sidebar.boundingBox();
     const content = await page.locator(".content").boundingBox();
     if (!bounds || !content) throw new Error("Missing dashboard layout");
-    const x =
-      locale === "en" ? content.x + content.width - 5 : content.x + 5;
+    const x = locale === "en" ? content.x + content.width - 5 : content.x + 5;
     const y = Math.max(content.y, bounds.y) + 8;
     expect(x < bounds.x || x > bounds.x + bounds.width).toBe(true);
     if (isMobile) await page.touchscreen.tap(x, y);
