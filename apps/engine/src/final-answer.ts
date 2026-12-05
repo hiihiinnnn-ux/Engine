@@ -1,7 +1,11 @@
 import { ApiError } from "../../../packages/contracts/src/index";
 
 const tags = ["<think>", "</think>", "<thinking>", "</thinking>"];
-const headers = ["thinking process:", "internal reasoning:", "chain of thought:"];
+const headers = [
+  "thinking process:",
+  "internal reasoning:",
+  "chain of thought:",
+];
 
 // Keep only bounded delimiter/header lookahead; never buffer a reasoning body.
 export class FinalAnswer {
