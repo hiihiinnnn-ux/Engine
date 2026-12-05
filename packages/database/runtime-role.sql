@@ -14,4 +14,6 @@ GRANT SELECT, INSERT, UPDATE ON
 TO alsaf_runtime;
 GRANT SELECT, INSERT ON "AuditLog", "SyncRun" TO alsaf_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "LoginThrottle" TO alsaf_runtime;
+GRANT SELECT, INSERT, UPDATE ON "AppServicePolicy", "ServicePolicyRequest" TO alsaf_runtime;
+GRANT SELECT, INSERT, DELETE ON "AppDeveloper" TO alsaf_runtime;
 REVOKE CREATE ON SCHEMA public FROM alsaf_runtime;

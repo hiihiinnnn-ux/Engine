@@ -32,6 +32,17 @@ enum JobState {
   PENDING
   SETTLED
 }
+enum ServiceModality {
+  TEXT
+  IMAGE
+  DOCUMENT
+}
+enum PolicyDecision {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
 model Account {
   id String @id @default(uuid()) @db.Uuid
   email String @unique
@@ -42,6 +53,7 @@ model Account {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   sessions Session[]
   audits AuditLog[]
+  serviceMemberships AppDeveloper[]
 }
 model Session {
   id String @id @default(uuid()) @db.Uuid
@@ -75,6 +87,9 @@ model MiniApp {
   usage UsageRecord[]
   appCounters DailyAppCounter[]
   userCounters DailyUserCounter[]
+  servicePolicy AppServicePolicy?
+  serviceMembers AppDeveloper[]
+  policyRequests ServicePolicyRequest[]
 }
 model AppSettings {
   appId String @id
@@ -124,8 +139,11 @@ model UsageJob {
   gatewayMs Int?
   latencyMs Int?
   firstTokenMs Int?
+  modality ServiceModality @default(TEXT)
   record UsageRecord?
   @@index([state, nextAttempt])
+  @@index([appId, periodStart])
+  @@index([appId, modality, createdAt])
 }
 model UsageRecord {
   requestId String @id @db.Uuid
@@ -141,6 +159,7 @@ model UsageRecord {
   latencyMs Int?
   firstTokenMs Int?
   createdAt DateTime @db.Timestamptz(3)
+  modality ServiceModality @default(TEXT)
   @@index([createdAt])
   @@index([appId, createdAt])
 }
@@ -166,10 +185,41 @@ model AuditLog {
   action String
   target String?
   result String
+  metadata Json?
   requestId String @db.Uuid
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt, id])
   @@index([action, createdAt])
+}
+model AppDeveloper {
+  appId String
+  accountId String @db.Uuid
+  app MiniApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  @@id([appId, accountId])
+  @@index([accountId, appId])
+}
+model AppServicePolicy {
+  appId String @id
+  app MiniApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  profile String
+  ceiling Json
+  defaults Json
+  selected Json
+  revision Int
+}
+model ServicePolicyRequest {
+  id String @id @default(uuid()) @db.Uuid
+  appId String
+  app MiniApp @relation(fields: [appId], references: [id], onDelete: Cascade)
+  requesterId String @db.Uuid
+  reviewerId String? @db.Uuid
+  requested Json
+  revision Int
+  status PolicyDecision @default(PENDING)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  decidedAt DateTime? @db.Timestamptz(3)
+  @@index([appId, status, createdAt])
 }
 model SyncRun {
   id String @id @db.Uuid

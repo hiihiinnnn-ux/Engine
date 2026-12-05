@@ -5,6 +5,7 @@ Alsaf’s server-to-server AI gateway and control panel for mini applications. T
 - [Specification](docs/SPECIFICATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [API reference](docs/API.md)
+- [Service Limits developer guide](docs/SERVICE-LIMITS.md)
 - [Integration handover](docs/ALSAF-INTEGRATION.md)
 - [Zero-cost deployment](docs/DEPLOYMENT.md)
 - [Security](docs/SECURITY.md)

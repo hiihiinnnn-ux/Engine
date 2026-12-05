@@ -42,6 +42,14 @@ const schema = z.object({
     .default("false")
     .transform((value) => value === "true"),
   AI_MODEL: z.literal(MODEL).default(MODEL),
+  ALSAF_VERIFIED_IMAGE_INPUT: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  ALSAF_DOCUMENT_INPUT: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   OPENROUTER_ZDR: z
     .enum(["true", "false"])
     .default("false")

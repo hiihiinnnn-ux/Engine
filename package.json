@@ -33,6 +33,7 @@
     "prisma": "6.19.3",
     "tsx": "^4.21.0",
     "undici": "^7.18.0",
+    "unpdf": "2.2.3",
     "zod": "^4.2.1"
   },
   "devDependencies": {

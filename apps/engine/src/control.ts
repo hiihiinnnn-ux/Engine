@@ -23,6 +23,7 @@ import { audit } from "./audit";
 import { analytics, pageSize } from "./analytics";
 import type { KeyCache } from "./key-cache";
 import { fetchAlsaf, synchronize } from "./sync";
+import { syncLegacyServiceCeiling } from "./service-limits";
 
 const idParam = z.object({ id: appId });
 const uuidParam = z.object({ id: z.uuid() });
@@ -88,17 +89,36 @@ export function controlRoutes(
     const { enabled, ...settings } = parse(appSettings, request.body);
     const invalidated = await transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "MiniApp" WHERE id = ${id} FOR UPDATE`;
-      const item = await tx.miniApp.findUnique({ where: { id } });
+      const item = await tx.miniApp.findUnique({
+        where: { id },
+        include: { settings: true },
+      });
       if (!item) throw new ApiError(404, "NOT_FOUND");
       if (enabled && item.sourceStatus !== "ACTIVE")
         throw new ApiError(409, "APP_DISABLED");
-      await tx.miniApp.update({
+      const updated = await tx.miniApp.update({
         where: { id },
         data: {
           enabled,
           settings: { upsert: { update: settings, create: settings } },
         },
+        include: { settings: true },
       });
+      if (
+        updated.settings &&
+        (!item.settings ||
+          settings.dailyLimit !== item.settings.dailyLimit ||
+          settings.userDailyLimit !== item.settings.userDailyLimit ||
+          settings.maxOutput !== item.settings.maxOutput)
+      )
+        await syncLegacyServiceCeiling(
+          tx,
+          id,
+          updated.settings,
+          config,
+          request.id,
+          actor.id,
+        );
       await audit(tx, request.id, actor.id, "APP_SETTINGS_CHANGED", id);
       if (item.enabled !== enabled)
         await audit(

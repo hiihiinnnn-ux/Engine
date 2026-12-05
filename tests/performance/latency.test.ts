@@ -3,6 +3,8 @@ import { findKey } from "../../apps/engine/src/ledger";
 import { KeyCache } from "../../apps/engine/src/key-cache";
 import { fingerprint } from "../../packages/security/src/index";
 import { localFixture, sample, fakeProvider } from "../support/fixture";
+import { sanitizePng } from "../../apps/engine/src/media";
+import { fixturePng } from "../support/media";
 
 const round = (ms: number) => Math.round(ms * 100) / 100;
 function stats(samples: number[]) {
@@ -15,6 +17,23 @@ function stats(samples: number[]) {
     p95_ms: percentile(0.95),
   };
 }
+
+it("validates a worst-dimension PNG within the local media processing target", () => {
+  const image = fixturePng({ edge: 1024 });
+  const samples = Array.from({ length: 20 }, () => {
+    const start = performance.now();
+    expect(sanitizePng(image, 1024).dimension).toBe(1024);
+    return performance.now() - start;
+  });
+  const metrics = stats(samples);
+  process.stdout.write(
+    JSON.stringify({
+      scenario: "1024px PNG validation and metadata stripping",
+      ...metrics,
+    }) + "\n",
+  );
+  expect(metrics.p95_ms).toBeLessThan(500);
+});
 
 it("measures cache, database, admission, streaming and settlement with fake inference", async () => {
   const f = await localFixture();

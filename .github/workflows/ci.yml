@@ -59,5 +59,8 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "false"
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm test:e2e
+      - run: pnpm exec playwright test --project=ios-webkit --project=android-chromium
+        env:
+          ALSAF_BROWSER_MATRIX: "1"

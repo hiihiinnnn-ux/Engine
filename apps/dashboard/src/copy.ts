@@ -2,6 +2,7 @@ export const sections = [
   "overview",
   "applications",
   "api-keys",
+  "service-limits",
   "analytics",
   "developers",
   "audit",
@@ -25,6 +26,7 @@ export const dictionary = {
     overview: "نظرة عامة",
     applications: "التطبيقات المصغّرة",
     "api-keys": "مفاتيح API",
+    "service-limits": "حدود الخدمة",
     analytics: "الإحصائيات",
     developers: "إدارة الفريق",
     audit: "سجل العمليات",
@@ -42,6 +44,8 @@ export const dictionary = {
     applicationsIntro:
       "أدِر صلاحيات الوصول والمفاتيح وحدود الاستخدام لكل تطبيق.",
     "api-keysIntro": "أدِر مفاتيح التطبيقات المصغّرة وانسخ مثال الربط بخادمك.",
+    "service-limitsIntro":
+      "اضبط قدرات كل تطبيق وحدود الطلبات والإنفاق ضمن الموافقات.",
     analyticsIntro: "استكشف طلبات المحرّك والكلفة والأداء حسب التطبيق والفترة.",
     developersIntro: "أدِر حسابات الفريق وصلاحية الوصول إلى لوحة التحكّم.",
     auditIntro: "راجع العمليات الحسّاسة ومن نفّذها ونتائجها.",
@@ -178,6 +182,7 @@ export const dictionary = {
     overview: "Overview",
     applications: "Mini applications",
     "api-keys": "API Keys",
+    "service-limits": "Service Limits",
     analytics: "Analytics",
     developers: "Team Management",
     audit: "Audit log",
@@ -197,6 +202,8 @@ export const dictionary = {
       "Manage access, keys, and usage limits for each application.",
     "api-keysIntro":
       "Manage application keys and copy a server integration example.",
+    "service-limitsIntro":
+      "Configure inputs, request quotas, and spending for each application.",
     analyticsIntro:
       "Explore requests, costs, and performance by application and date.",
     developersIntro: "Manage team accounts and dashboard access.",

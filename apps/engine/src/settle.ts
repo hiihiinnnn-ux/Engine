@@ -20,6 +20,7 @@ export async function materialize(id: string, now = new Date()) {
       latencyMs: job.latencyMs,
       inputTokens: job.inputTokens,
       outputTokens: job.outputTokens,
+      modality: job.modality,
     };
     await tx.usageRecord.upsert({
       where: { requestId: id },

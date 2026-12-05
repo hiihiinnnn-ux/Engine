@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_PASSWORD } from "../support/fixture";
+import {
+  DEMO_PASSWORD,
+  resetFixture,
+  testEnvironment,
+} from "../support/fixture";
+
+test.beforeEach(async () => {
+  testEnvironment();
+  const { db } = await resetFixture();
+  await db.$disconnect();
+});
 
 async function navigate(page: Page, section: string, mobile: boolean) {
   if (mobile)
@@ -12,6 +22,96 @@ async function navigate(page: Page, section: string, mobile: boolean) {
     page.getByRole("button", { name: "Sign out", exact: true }),
   ).toBeVisible();
 }
+
+test("service limits work in both languages and keep developer views scoped", async ({
+  page,
+  isMobile,
+}) => {
+  const login = async (email: string) => {
+    await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Password", { exact: true }).fill(DEMO_PASSWORD);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Sign out", exact: true }),
+    ).toBeVisible();
+  };
+  const update = async (name: string) => {
+    const reloaded = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/control/service-limits/sample") &&
+        response.request().method() === "GET" &&
+        response.ok(),
+    );
+    await page.getByRole("button", { name, exact: true }).click();
+    await reloaded;
+  };
+  await page.goto("/");
+  await page.getByLabel("اللغة", { exact: true }).selectOption("en");
+  await login("admin@fixture.test");
+  await navigate(page, "Mini applications", isMobile);
+  await page
+    .getByRole("button", { name: "Sync applications", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Alsaf Lab", exact: true }),
+  ).toBeVisible();
+  await navigate(page, "Service Limits", isMobile);
+  await page.getByLabel("Application", { exact: true }).selectOption("sample");
+  await expect(
+    page.getByText("Unavailable", { exact: true }).first(),
+  ).toBeVisible();
+  await page
+    .locator("summary")
+    .filter({ hasText: /^Administrator limits and approvals$/ })
+    .click();
+  await page
+    .getByLabel("Service profile", { exact: true })
+    .selectOption("document");
+  await update("Save ceilings and defaults");
+  await expect(page.getByText("Changes saved.", { exact: true })).toBeVisible();
+  await page.getByLabel("dev@fixture.test", { exact: true }).check();
+  await update("Save assignments");
+  await expect(
+    page.getByLabel("dev@fixture.test", { exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await login("dev@fixture.test");
+  await page.goto("/service-limits");
+  await expect(
+    page.getByRole("heading", { name: "Service Limits", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Application", { exact: true }).locator("option"),
+  ).toHaveCount(1);
+  await expect(
+    page.getByText("Administrator limits and approvals", { exact: true }),
+  ).toHaveCount(0);
+  const output = page.getByLabel("Output tokens per request", { exact: true });
+  await output.fill("123");
+  await update("Save limits");
+  await expect(output).toHaveValue("123");
+  await output.fill("600");
+  await expect(
+    page.getByRole("button", { name: "Save limits", exact: true }),
+  ).toBeDisabled();
+  await update("Request approval");
+  await expect(page.getByText(/^Pending ·/)).toBeVisible();
+  await update("Reset to approved defaults");
+  await expect(output).toHaveValue("512");
+  await page.getByLabel("Language", { exact: true }).selectOption("ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(
+    page.getByRole("heading", { name: "حدود الخدمة", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("فيديو", { exact: true })).toBeVisible();
+  expect(
+    await page
+      .locator("html")
+      .evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await page.getByRole("button", { name: "داكن", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
 
 test("motion, chart tooltips, copy feedback and route transitions work across input modes", async ({
   page,

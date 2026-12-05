@@ -79,7 +79,12 @@ describe("project security", () => {
     expect(chat.safeParse(sample).success).toBe(true);
   });
   it("composes global instructions before app instructions and clamps requested output", () => {
-    const input = chat.parse({ ...sample, max_tokens: 4000 });
+    const input = {
+      messages: [
+        { role: "user" as const, content: sample.messages[0].content },
+      ],
+      max_tokens: 4000,
+    };
     expect(compose(input, "global", "specific", 128)).toEqual({
       messages: [
         { role: "system", content: "global\n\nspecific" },

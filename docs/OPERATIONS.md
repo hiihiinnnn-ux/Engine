@@ -26,3 +26,9 @@ Review READY and PENDING jobs if metrics are behind. Preserve unknown dispatched
 Usage and audit history persist across account or application changes. Before processing student identifiers, agree on a retention period with the Alsaf owner and arrange a reviewed archival and deletion policy. The engine never persists prompts or outputs. Review Neon Free backup retention and quota limits before moving from a local database. PostgreSQL preserves login throttles, usage, quotas, financial reservations and account state through gateway restarts.
 
 Monitor liveness, inference readiness, failure rates, gateway processing, first-token latency and the unresolved-job count. A live health check confirms process availability. Readiness confirms dependencies and configured provider access. Provider reachability and success require a separate authorized smoke test with the pilot billing controls verified.
+
+## Service Limits rollout
+
+Keep `ALSAF_VERIFIED_IMAGE_INPUT` and `ALSAF_DOCUMENT_INPUT` unset or `false` until the release is verified. Setting either to `true` makes that capability eligible for administrator approval, and every migrated app still defaults to text. Refresh the exact route and pricing evidence when the provider, model, or price policy changes. A failed metadata lookup, extra surcharge, increased price or larger context blocks the image route. Existing OpenRouter secrets and privacy filters stay in place.
+
+Image admission reserves up to the pinned endpoint's full 1,000,000 input tokens and the request's bounded output. This deliberately over-reserves while the request is pending. It uses the configured token price ceilings and zero per-image/request surcharge. Documents are parsed locally and costed from the actual extracted text sent to the model. Daily media quotas and concurrency sit alongside the existing monthly shared $8 cap. Unknown-cost reservations remain held. See the [operator and developer workflow](SERVICE-LIMITS.md).
