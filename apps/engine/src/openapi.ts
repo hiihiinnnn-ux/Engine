@@ -290,7 +290,7 @@ export const openApi = {
         ),
       },
       put: controlMutation(
-        "Save selected limits, restore approved defaults or apply the deterministic recommendation.",
+        "Save selected limits (administrators can approve and apply increases within host caps), restore approved defaults or apply the deterministic recommendation.",
         {
           oneOf: ["save", "reset", "recommend"].map((action) =>
             strictObject({
