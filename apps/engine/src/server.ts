@@ -17,6 +17,7 @@ import { gateway } from "./gateway";
 import { KeyCache } from "./key-cache";
 import { createRecovery } from "./settle";
 import { openApi } from "./openapi";
+import { serviceLimitRoutes } from "./service-limits";
 
 export async function createServer(
   config: Config,
@@ -71,17 +72,22 @@ export async function createServer(
     const known =
       error instanceof ApiError
         ? error
-        : error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === "P2002"
-          ? new ApiError(409, "ALREADY_EXISTS")
-          : typeof error === "object" &&
-              error !== null &&
-              "statusCode" in error &&
-              typeof error.statusCode === "number" &&
-              error.statusCode >= 400 &&
-              error.statusCode < 500
-            ? new ApiError(error.statusCode, "INVALID_REQUEST")
-            : new ApiError(503, "SERVICE_UNAVAILABLE");
+        : typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "FST_ERR_CTP_BODY_TOO_LARGE"
+          ? new ApiError(413, "PAYLOAD_TOO_LARGE")
+          : error instanceof Prisma.PrismaClientKnownRequestError &&
+              error.code === "P2002"
+            ? new ApiError(409, "ALREADY_EXISTS")
+            : typeof error === "object" &&
+                error !== null &&
+                "statusCode" in error &&
+                typeof error.statusCode === "number" &&
+                error.statusCode >= 400 &&
+                error.statusCode < 500
+              ? new ApiError(error.statusCode, "INVALID_REQUEST")
+              : new ApiError(503, "SERVICE_UNAVAILABLE");
     if (known.status >= 500)
       request.log.warn({
         event: "request_failed",
@@ -122,6 +128,7 @@ export async function createServer(
         browserGuard(request, config),
       );
       authRoutes(control, config);
+      serviceLimitRoutes(control, config, () => provider.ready());
       controlRoutes(
         control,
         config,

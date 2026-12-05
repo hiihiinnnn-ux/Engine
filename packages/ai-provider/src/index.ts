@@ -6,10 +6,16 @@ import {
   utcWindows,
   type Config,
 } from "../../configuration/src/index";
-import { ApiError, type Chat } from "../../contracts/src/index";
+import { ApiError } from "../../contracts/src/index";
 
+export type ProviderPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
 export type Message =
-  Chat["messages"][number] | { role: "system"; content: string };
+  | { role: "user" | "assistant"; content: string | ProviderPart[] }
+  | { role: "system"; content: string };
+export const imagePromptTokenBound = 1_000_000;
+const imageProvider = "alibaba";
 export type Usage = { inputTokens: number; outputTokens: number; cost: bigint };
 export type MeasuredUsage = Omit<Usage, "cost"> & { cost?: bigint };
 export type ProviderEvent = {
@@ -162,6 +168,56 @@ export function verifyKeyBudget(
   }
 }
 
+const endpointData = z.object({
+  data: z.object({
+    id: z.string(),
+    architecture: z.object({
+      input_modalities: z.array(z.string()),
+      output_modalities: z.array(z.string()),
+    }),
+    endpoints: z.array(
+      z.object({
+        tag: z.string(),
+        context_length: z.number().int().positive(),
+        supported_parameters: z.array(z.string()),
+        pricing: z.record(z.string(), z.unknown()),
+      }),
+    ),
+  }),
+});
+
+export function verifyImageEndpoint(input: unknown, config: Config) {
+  const result = endpointData.safeParse(input);
+  if (
+    !result.success ||
+    result.data.data.id !== config.AI_MODEL ||
+    !result.data.data.architecture.input_modalities.includes("image") ||
+    result.data.data.architecture.output_modalities.join() !== "text"
+  )
+    throw new KnownProviderRejection(503, "MODALITY_UNAVAILABLE");
+  const endpoints = result.data.data.endpoints.filter(
+    (endpoint) => endpoint.tag === imageProvider,
+  );
+  try {
+    if (endpoints.length !== 1) throw new Error("Unverified endpoint");
+    const { context_length, pricing, supported_parameters } = endpoints[0];
+    if (
+      context_length > imagePromptTokenBound ||
+      !supported_parameters.includes("max_tokens") ||
+      money(pricing.prompt) > config.PROMPT_PRICE_CEILING_USD ||
+      money(pricing.completion) > config.OUTPUT_PRICE_CEILING_USD ||
+      Object.entries(pricing).some(
+        ([field, value]) =>
+          !["prompt", "completion", "discount"].includes(field) &&
+          money(value) !== 0n,
+      )
+    )
+      throw new Error("Unverified prices");
+  } catch {
+    throw new KnownProviderRejection(503, "MODALITY_UNAVAILABLE");
+  }
+}
+
 export function openRouter(config: Config): Provider {
   const pool = new Pool("https://openrouter.ai", {
     connections: config.MAX_CONCURRENT_REQUESTS,
@@ -196,6 +252,29 @@ export function openRouter(config: Config): Provider {
         throw new KnownProviderRejection(503, "SERVICE_UNAVAILABLE");
       }
       verifyKeyBudget(details, reservation);
+      const image = messages.some(
+        (message) =>
+          Array.isArray(message.content) &&
+          message.content.some((part) => part.type === "image_url"),
+      );
+      if (image) {
+        if (!config.ALSAF_VERIFIED_IMAGE_INPUT)
+          throw new KnownProviderRejection(503, "MODALITY_UNAVAILABLE");
+        try {
+          const { body, statusCode } = await pool.request({
+            path: "/api/v1/models/" + config.AI_MODEL + "/endpoints",
+            method: "GET",
+            signal: AbortSignal.any([signal, AbortSignal.timeout(4_000)]),
+          });
+          if (statusCode !== 200) {
+            body.destroy();
+            throw new Error("Endpoint metadata unavailable");
+          }
+          verifyImageEndpoint(JSON.parse(await body.text()), config);
+        } catch {
+          throw new KnownProviderRejection(503, "MODALITY_UNAVAILABLE");
+        }
+      }
       const { body, statusCode } = await pool.request({
         path: "/api/v1/chat/completions",
         method: "POST",
@@ -208,6 +287,7 @@ export function openRouter(config: Config): Provider {
           stream,
           usage: { include: true },
           provider: {
+            ...(image && { only: [imageProvider] }),
             data_collection: "deny",
             zdr: config.OPENROUTER_ZDR,
             allow_fallbacks: false,
@@ -216,6 +296,7 @@ export function openRouter(config: Config): Provider {
               prompt: Number(config.PROMPT_PRICE_CEILING_USD) / 1_000_000,
               completion: Number(config.OUTPUT_PRICE_CEILING_USD) / 1_000_000,
               request: 0,
+              ...(image && { image: 0 }),
             },
           },
         }),

@@ -12,6 +12,7 @@ const targets = [
   /^developers(\/[a-f0-9-]{36}\/(activate|suspend|delete|reset))?$/,
   /^audit$/,
   /^settings$/,
+  /^service-limits(?:\/[a-zA-Z0-9_.-]{1,128}(?:\/approval-ceiling|\/members|\/requests(?:\/[0-9a-f-]{36})?)?)?$/,
 ];
 const headers = {
   "cache-control": "private, no-store",

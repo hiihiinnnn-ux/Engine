@@ -74,7 +74,7 @@ export const fakeApps = [
 
 export async function resetFixture() {
   const { db } = await import("../../packages/database/src/index");
-  await db.$executeRaw`TRUNCATE "AuditLog", "SyncRun", "RefreshToken", "Session", "Account", "UsageRecord", "UsageJob", "BudgetPeriod", "DailyUserCounter", "DailyAppCounter", "AppKey", "AppSettings", "MiniApp", "EngineSettings", "LoginThrottle"`;
+  await db.$executeRaw`TRUNCATE "AuditLog", "SyncRun", "RefreshToken", "Session", "Account", "UsageRecord", "UsageJob", "BudgetPeriod", "DailyUserCounter", "DailyAppCounter", "AppKey", "AppSettings", "MiniApp", "EngineSettings", "LoginThrottle", "AppDeveloper", "AppServicePolicy", "ServicePolicyRequest"`;
   const digest = await passwordHash(DEMO_PASSWORD);
   const admin = await db.account.create({
     data: {
@@ -101,8 +101,10 @@ function cookies(newCookies: { name: string; value: string }[]) {
     .join("; ");
 }
 
-export async function localFixture() {
-  const config = configuration(testEnvironment());
+export async function localFixture(
+  options?: Record<string, string | undefined>,
+) {
+  const config = configuration(testEnvironment(options));
   const { createServer } = await import("../../apps/engine/src/server");
   const { settleBatch } = await import("../../apps/engine/src/settle");
   const provider = fakeProvider();

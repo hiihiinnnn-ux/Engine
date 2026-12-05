@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { chatBodyLimit, documentMime } from "./service-limits";
 
 export const appId = z.string().regex(/^[a-zA-Z0-9_.-]{1,128}$/);
 export const userId = z
@@ -8,6 +9,20 @@ export const userId = z
   .refine((value) => !/\p{C}/u.test(value));
 export const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 export const password = z.string().min(12).max(128);
+const textContent = z.string().min(1).max(32_768);
+const base64 = z.string().min(4).max(chatBodyLimit);
+const contentPart = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("text"), text: textContent }),
+  z.strictObject({
+    type: z.literal("image_url"),
+    image_url: z.strictObject({ url: z.string().min(1).max(chatBodyLimit) }),
+  }),
+  z.strictObject({
+    type: z.literal("document"),
+    mime_type: z.enum(documentMime),
+    data: base64,
+  }),
+]);
 export const chat = z.strictObject({
   app_id: appId,
   user_id: userId,
@@ -15,7 +30,7 @@ export const chat = z.strictObject({
     .array(
       z.strictObject({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(32_768),
+        content: z.union([textContent, z.array(contentPart).min(1).max(8)]),
       }),
     )
     .min(1)

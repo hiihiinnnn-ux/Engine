@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer, request, type Server } from "node:http";
 import { randomBytes } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
+import { chatBodyLimit } from "../../packages/contracts/src/service-limits";
 import {
   clientAddress,
   publicIngress,
@@ -28,6 +29,60 @@ afterEach(async () => {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+it("limits declared and chunked chat bodies and forwards the capabilities route", async () => {
+  const reached: string[] = [];
+  const enginePort = await listen(
+    createServer((input, output) => {
+      reached.push(input.url ?? "");
+      input.resume();
+      input.on("end", () => output.end("accepted"));
+    }),
+  );
+  const origin = new URL("http://127.0.0.1");
+  const port = await listen(
+    publicIngress({
+      origin,
+      enginePort,
+      trustedHops: 0,
+      proxySecret: randomBytes(32).toString("base64url"),
+      dashboard: (_, res) => res.end("dashboard"),
+    }),
+  );
+  origin.port = String(port);
+  async function upload(headers: Record<string, string>, body: Buffer) {
+    return new Promise<number | undefined>((resolve, reject) => {
+      const outbound = request(
+        new URL("/v1/chat/completions", origin),
+        {
+          method: "POST",
+          headers,
+          signal: AbortSignal.timeout(5000),
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      );
+      outbound.once("error", reject);
+      outbound.end(body);
+    });
+  }
+  const big = Buffer.alloc(chatBodyLimit + 1, 0x20);
+  expect(await upload({ "content-length": String(big.length) }, big)).toBe(413);
+  expect(
+    await upload(
+      { "content-encoding": "gzip", "content-length": "2" },
+      Buffer.alloc(2),
+    ),
+  ).toBe(415);
+  expect(reached).toEqual([]);
+  expect(await upload({ "transfer-encoding": "chunked" }, big)).toBe(413);
+  expect(await (await fetch(new URL("/v1/capabilities", origin))).text()).toBe(
+    "accepted",
+  );
+  expect(reached).toEqual(["/v1/chat/completions", "/v1/capabilities"]);
 });
 
 async function fixture() {

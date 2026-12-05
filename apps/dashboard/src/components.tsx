@@ -36,6 +36,7 @@ export const icons = {
   overview: LayoutDashboard,
   applications: Boxes,
   "api-keys": KeyRound,
+  "service-limits": Gauge,
   analytics: ChartNoAxesCombined,
   developers: Users,
   audit: ListChecks,

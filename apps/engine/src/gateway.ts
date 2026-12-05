@@ -7,8 +7,10 @@ import {
 } from "../../../packages/ai-provider/src/index";
 import { DOLLAR, type Config } from "../../../packages/configuration/src/index";
 import { ApiError } from "../../../packages/contracts/src/index";
+import { chatBodyLimit } from "../../../packages/contracts/src/service-limits";
 import {
   admit,
+  capabilities,
   enqueueSettlement,
   findKey,
   markDispatched,
@@ -41,6 +43,18 @@ export function gateway(
   provider: Provider,
   recover: () => Promise<void>,
 ) {
+  const uploads = new WeakSet<FastifyRequest>();
+  let activeUploads = 0;
+  const endUpload = (request: FastifyRequest) => {
+    if (uploads.delete(request)) activeUploads--;
+  };
+  app.get("/v1/capabilities", async (request) =>
+    capabilities(
+      await findKey(cache, config, request.headers.authorization),
+      config,
+      provider.ready(),
+    ),
+  );
   const lookups = new WeakMap<
     FastifyRequest,
     { key: KeyLookup; begin: number }
@@ -48,7 +62,23 @@ export function gateway(
   app.post(
     "/v1/chat/completions",
     {
-      onRequest: async (request) => {
+      bodyLimit: chatBodyLimit,
+      onRequest: async (request, reply) => {
+        if (
+          request.headers["content-encoding"] &&
+          request.headers["content-encoding"] !== "identity"
+        )
+          throw new ApiError(415, "UNSUPPORTED_MEDIA_TYPE");
+        const length = request.headers["content-length"];
+        if (length && Number(length) > chatBodyLimit)
+          throw new ApiError(413, "PAYLOAD_TOO_LARGE");
+        if (!length || Number(length) > 128 * 1024) {
+          if (activeUploads >= 6)
+            throw new ApiError(429, "MEDIA_CONCURRENCY_LIMIT_EXCEEDED", 1);
+          uploads.add(request);
+          activeUploads++;
+          reply.raw.once("close", () => endUpload(request));
+        }
         const begin = performance.now();
         lookups.set(request, {
           begin,
@@ -60,6 +90,13 @@ export function gateway(
       const lookup = lookups.get(request);
       if (!lookup) throw new ApiError(503, "SERVICE_UNAVAILABLE");
       const { key, begin } = lookup;
+      const disconnect = new AbortController();
+      const timed = AbortSignal.timeout(config.PROVIDER_TIMEOUT_MS);
+      const signal = AbortSignal.any([timed, disconnect.signal]);
+      const onClose = () => {
+        if (!reply.raw.writableFinished) disconnect.abort();
+      };
+      reply.raw.once("close", onClose);
       await recover();
       const data = await admit(
         request.body,
@@ -68,15 +105,10 @@ export function gateway(
         request.id,
         begin,
         provider.ready(),
+        new Date(),
+        signal,
       );
       await markDispatched(request.id, config.PROVIDER_TIMEOUT_MS);
-      const disconnect = new AbortController();
-      const timed = AbortSignal.timeout(config.PROVIDER_TIMEOUT_MS);
-      const signal = AbortSignal.any([timed, disconnect.signal]);
-      const onClose = () => {
-        if (!reply.raw.writableFinished) disconnect.abort();
-      };
-      reply.raw.once("close", onClose);
 
       let generation: string | undefined;
       let usage: MeasuredUsage | undefined;

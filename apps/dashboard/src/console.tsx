@@ -47,6 +47,7 @@ import {
   Overview,
   Settings,
 } from "./pages";
+import { ServiceLimits } from "./service-limits";
 
 export function Console({ children }: { children: ReactNode }) {
   const section = sectionAtPath(usePathname());
@@ -270,6 +271,9 @@ function Dashboard({ section }: { section: Section }) {
       break;
     case "api-keys":
       panel = <Applications {...viewProps} keysOnly />;
+      break;
+    case "service-limits":
+      panel = <ServiceLimits {...viewProps} />;
       break;
     case "analytics":
       panel = <Analytics {...viewProps} />;

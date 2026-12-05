@@ -6,6 +6,8 @@ import {
   type ServerResponse,
 } from "node:http";
 import { isIP } from "node:net";
+import { Transform } from "node:stream";
+import { chatBodyLimit } from "../../../packages/contracts/src/service-limits";
 import {
   ingressAddressHeader,
   ingressSignatureHeader,
@@ -17,6 +19,7 @@ const apiPaths = new Set([
   "/health/ready",
   "/openapi.json",
   "/v1/chat/completions",
+  "/v1/capabilities",
 ]);
 const hopByHop = [
   "connection",
@@ -91,6 +94,22 @@ export function publicIngress(options: {
         return error(response, 421, "MISDIRECTED_REQUEST");
 
       if (apiPaths.has(path)) {
+        const chat = path === "/v1/chat/completions";
+        if (
+          chat &&
+          Number(incoming.headers["content-length"]) > chatBodyLimit
+        ) {
+          response.setHeader("connection", "close");
+          return error(response, 413, "PAYLOAD_TOO_LARGE");
+        }
+        if (
+          chat &&
+          incoming.headers["content-encoding"] &&
+          incoming.headers["content-encoding"] !== "identity"
+        ) {
+          response.setHeader("connection", "close");
+          return error(response, 415, "UNSUPPORTED_MEDIA_TYPE");
+        }
         const headers = forwardedHeaders(incoming.headers);
         for (const name of Object.keys(headers)) {
           if (
@@ -121,12 +140,36 @@ export function publicIngress(options: {
             result.pipe(response);
           },
         );
-        upstream.on("error", () => error(response, 502, "SERVICE_UNAVAILABLE"));
+        upstream.on("error", () => {
+          if (!response.writableEnded)
+            error(response, 502, "SERVICE_UNAVAILABLE");
+        });
         incoming.on("error", () => upstream.destroy());
         response.on("close", () => {
           if (!response.writableFinished) upstream.destroy();
         });
-        incoming.pipe(upstream);
+        if (chat && !incoming.headers["content-length"]) {
+          let received = 0;
+          const limit = new Transform({
+            transform(chunk: Buffer, _encoding, done) {
+              received += chunk.length;
+              if (received > chatBodyLimit) {
+                done(new Error("Request body exceeds the ingress limit"));
+                return;
+              }
+              done(null, chunk);
+            },
+          });
+          limit.once("error", () => {
+            incoming.unpipe(limit);
+            if (!response.headersSent)
+              response.setHeader("connection", "close");
+            error(response, 413, "PAYLOAD_TOO_LARGE");
+            upstream.destroy();
+          });
+          response.once("close", () => limit.destroy());
+          incoming.pipe(limit).pipe(upstream);
+        } else incoming.pipe(upstream);
         return;
       }
 
