@@ -48,9 +48,10 @@ const copy = {
     request: "طلب الموافقة",
     save: "حفظ الحدود",
     approveSave: "اعتماد الحدود وتطبيقها",
-    adminExpand: "سيُعتمد السقف المطلوب لهذه الخدمة ويُطبّق فور الحفظ.",
-    appPaused: "وصول التطبيق للمحرّك متوقف. فعّله من التطبيقات المصغّرة بعد مراجعة القيود.",
-    providerUnavailable: "الحفظ لا يفعّل مزوّد الوسائط غير المتاح على الخادم.",
+    adminExpand: "سيُعتمد السقف المطلوب ويُطبّق فور الحفظ.",
+    appPaused:
+      "وصول التطبيق للمحرّك متوقف. فعّله من التطبيقات المصغّرة بعد مراجعة القيود.",
+    providerUnavailable: "المزوّد غير المتاح لا يتفعّل بمجرد الحفظ.",
     profile: "ملف استخدام الخدمة",
     defaults: "الحدود الافتراضية المعتمدة",
     admin: "الموافقات والحدود الإدارية",
@@ -449,9 +450,7 @@ function PolicyEditor({
           </strong>
           <p>{w.days}</p>
         </div>
-        {!detail.appEnabled && (
-          <p className="service-notice">{w.appPaused}</p>
-        )}
+        {!detail.appEnabled && <p className="service-notice">{w.appPaused}</p>}
         {mediaUnavailable && (
           <p className="service-notice">{w.providerUnavailable}</p>
         )}
