@@ -1016,3 +1016,44 @@ tr:last-child td {
     scroll-behavior: auto !important;
   }
 }
+
+.integration-docs {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.integration-header,
+.integration-section {
+  min-width: 0;
+}
+.integration-actions,
+.integration-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 16px;
+}
+.integration-links a,
+.integration-contents a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.integration-contents {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 24px;
+}
+.integration-section {
+  scroll-margin-top: 90px;
+  overflow-wrap: anywhere;
+}
+.integration-section p {
+  line-height: 1.8;
+  margin-block: 12px;
+}
+.integration-section pre {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  text-align: left;
+}

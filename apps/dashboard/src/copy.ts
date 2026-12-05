@@ -3,6 +3,7 @@ export const sections = [
   "applications",
   "api-keys",
   "service-limits",
+  "integration-docs",
   "analytics",
   "developers",
   "audit",
@@ -27,6 +28,7 @@ export const dictionary = {
     applications: "التطبيقات المصغّرة",
     "api-keys": "مفاتيح API",
     "service-limits": "حدود الخدمة",
+    "integration-docs": "وثائق الربط",
     analytics: "الإحصائيات",
     developers: "إدارة الفريق",
     audit: "سجل العمليات",
@@ -46,6 +48,7 @@ export const dictionary = {
     "api-keysIntro": "أدِر مفاتيح التطبيقات المصغّرة وانسخ مثال الربط بخادمك.",
     "service-limitsIntro":
       "اضبط قدرات كل تطبيق وحدود الطلبات والإنفاق ضمن الموافقات.",
+    "integration-docsIntro": "اقرأ دليل الربط أو حمّله وشاركه مع وكيلك البرمجي.",
     analyticsIntro: "استكشف طلبات المحرّك والكلفة والأداء حسب التطبيق والفترة.",
     developersIntro: "أدِر حسابات الفريق وصلاحية الوصول إلى لوحة التحكّم.",
     auditIntro: "راجع العمليات الحسّاسة ومن نفّذها ونتائجها.",
@@ -183,6 +186,7 @@ export const dictionary = {
     applications: "Mini applications",
     "api-keys": "API Keys",
     "service-limits": "Service Limits",
+    "integration-docs": "Integration Docs",
     analytics: "Analytics",
     developers: "Team Management",
     audit: "Audit log",
@@ -204,6 +208,7 @@ export const dictionary = {
       "Manage application keys and copy a server integration example.",
     "service-limitsIntro":
       "Configure inputs, request quotas, and spending for each application.",
+    "integration-docsIntro": "Read, download or copy the integration guide.",
     analyticsIntro:
       "Explore requests, costs, and performance by application and date.",
     developersIntro: "Manage team accounts and dashboard access.",

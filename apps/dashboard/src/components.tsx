@@ -17,6 +17,7 @@ import {
   Gauge,
   Zap,
   KeyRound,
+  BookOpen,
 } from "lucide-react";
 import {
   useEffect,
@@ -37,6 +38,7 @@ export const icons = {
   applications: Boxes,
   "api-keys": KeyRound,
   "service-limits": Gauge,
+  "integration-docs": BookOpen,
   analytics: ChartNoAxesCombined,
   developers: Users,
   audit: ListChecks,
