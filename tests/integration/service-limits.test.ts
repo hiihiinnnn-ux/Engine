@@ -242,6 +242,41 @@ describe.sequential("service policy workflow", () => {
     });
   });
 
+  it("lets any administrator approve and apply a new app policy directly", async () => {
+    const other = "service-limits/other";
+    const before = (await f.control(other, "GET", f.asAdmin)).json<Detail>();
+    const policy = structuredClone(before.selected);
+    policy.capabilities = { image: true, document: true };
+    policy.limits.outputTokens = 768;
+    const save = await f.control(other, "PUT", f.asAdmin, {
+      revision: before.revision,
+      action: "save",
+      policy,
+    });
+    expect(save.statusCode, save.body).toBe(200);
+    const after = (await f.control(other, "GET", f.asAdmin)).json<Detail>();
+    expect(after.selected).toEqual(policy);
+    expect(after.effective.capabilities).toEqual(policy.capabilities);
+    expect(after.ceiling.capabilities).toEqual(policy.capabilities);
+    expect(after.ceiling.limits.outputTokens).toBe(768);
+    expect(after.defaults).toEqual(before.defaults);
+    const over = structuredClone(policy);
+    over.limits.monthlyCents = 801;
+    const rejected = await f.control(other, "PUT", f.asAdmin, {
+      revision: after.revision,
+      action: "save",
+      policy: over,
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(
+      (await f.control(other, "GET", f.asAdmin)).json<Detail>().revision,
+    ).toBe(after.revision);
+    const audit = await f.db.auditLog.findFirstOrThrow({
+      where: { target: "other", action: "SERVICE_POLICY_CEILING" },
+    });
+    expect(audit.metadata).toMatchObject({ source: "admin_direct_save" });
+  });
+
   it("serializes policy changes and retains existing Applications controls", async () => {
     const original = await detail();
     const first = {
