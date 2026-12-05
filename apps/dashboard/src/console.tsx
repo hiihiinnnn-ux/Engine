@@ -48,6 +48,7 @@ import {
   Settings,
 } from "./pages";
 import { ServiceLimits } from "./service-limits";
+import { IntegrationDocs } from "./integration-docs";
 
 export function Console({ children }: { children: ReactNode }) {
   const section = sectionAtPath(usePathname());
@@ -274,6 +275,9 @@ function Dashboard({ section }: { section: Section }) {
       break;
     case "service-limits":
       panel = <ServiceLimits {...viewProps} />;
+      break;
+    case "integration-docs":
+      panel = <IntegrationDocs {...viewProps} />;
       break;
     case "analytics":
       panel = <Analytics {...viewProps} />;
