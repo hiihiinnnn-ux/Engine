@@ -44,7 +44,7 @@ const example = {
           completion: "0.00000026",
           discount: 0,
         },
-        supported_parameters: ["max_tokens"],
+        supported_parameters: ["max_tokens", "reasoning"],
       },
     ],
   },
@@ -72,7 +72,7 @@ it("checks the pinned endpoint, its modality, the context ceiling and every adve
       input.data.endpoints.push(input.data.endpoints[0]);
     },
     (input: typeof example) => {
-      input.data.endpoints[0].supported_parameters = [];
+      input.data.endpoints[0].supported_parameters = ["max_tokens"];
     },
   ]) {
     const bad = structuredClone(example);
