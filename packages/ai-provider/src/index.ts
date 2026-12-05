@@ -204,6 +204,7 @@ export function verifyImageEndpoint(input: unknown, config: Config) {
     if (
       context_length > imagePromptTokenBound ||
       !supported_parameters.includes("max_tokens") ||
+      !supported_parameters.includes("reasoning") ||
       money(pricing.prompt) > config.PROMPT_PRICE_CEILING_USD ||
       money(pricing.completion) > config.OUTPUT_PRICE_CEILING_USD ||
       Object.entries(pricing).some(
@@ -286,6 +287,7 @@ export function openRouter(config: Config): Provider {
           max_tokens: maxTokens,
           stream,
           usage: { include: true },
+          reasoning: { enabled: false, exclude: true },
           provider: {
             ...(image && { only: [imageProvider] }),
             data_collection: "deny",

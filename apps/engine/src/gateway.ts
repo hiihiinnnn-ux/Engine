@@ -19,6 +19,7 @@ import {
 } from "./ledger";
 import type { KeyCache } from "./key-cache";
 import { materialize } from "./settle";
+import { FinalAnswer } from "./final-answer";
 
 function usageResponse(usage: MeasuredUsage | undefined) {
   if (!usage) return null;
@@ -113,6 +114,7 @@ export function gateway(
       let generation: string | undefined;
       let usage: MeasuredUsage | undefined;
       let content = "";
+      const finalAnswer = new FinalAnswer();
       let finish = "stop";
       let firstToken: number | undefined;
       let dispatchedAt = 0;
@@ -147,6 +149,25 @@ export function gateway(
           await once(reply.raw, "drain", { signal });
       };
 
+      const emitVisible = async (visible: string) => {
+        if (visible) {
+          firstToken ??= Math.round(performance.now() - begin);
+          if (data.stream)
+            await send({
+              ...envelope,
+              object: "chat.completion.chunk",
+              choices: [
+                {
+                  index: 0,
+                  delta: { content: visible },
+                  finish_reason: null,
+                },
+              ],
+            });
+          else content += visible;
+        }
+      };
+
       try {
         dispatchedAt = performance.now();
         for await (const event of provider.complete(
@@ -163,25 +184,12 @@ export function gateway(
           }
           if (event.usage) usage = event.usage;
           if (event.finish) finish = event.finish;
-          if (event.content) {
-            firstToken ??= Math.round(performance.now() - begin);
-            if (data.stream)
-              await send({
-                ...envelope,
-                object: "chat.completion.chunk",
-                choices: [
-                  {
-                    index: 0,
-                    delta: { content: event.content },
-                    finish_reason: null,
-                  },
-                ],
-              });
-            else content += event.content;
-          }
+          if (event.content)
+            await emitVisible(finalAnswer.write(event.content));
           if (event.done) done = true;
         }
         if (!done) throw new ApiError(502, "PROVIDER_ERROR");
+        await emitVisible(finalAnswer.finish());
         await enqueueSettlement(request.id, {
           ...usage,
           outcome: "SUCCESS",
