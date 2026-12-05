@@ -184,7 +184,8 @@ export function gateway(
           }
           if (event.usage) usage = event.usage;
           if (event.finish) finish = event.finish;
-          if (event.content) await emitVisible(finalAnswer.write(event.content));
+          if (event.content)
+            await emitVisible(finalAnswer.write(event.content));
           if (event.done) done = true;
         }
         if (!done) throw new ApiError(502, "PROVIDER_ERROR");
