@@ -8,7 +8,8 @@ import { integrationSections } from "./integration-content";
 const words = {
   ar: {
     title: "دليل ربط الخدمة بالمحرّك",
-    intro: "دليل للمطورين والإدارة: من إعداد المفتاح إلى اختبار الربط وتتبع الاستهلاك.",
+    intro:
+      "دليل للمطورين والإدارة: من إعداد المفتاح إلى اختبار الربط وتتبع الاستهلاك.",
     download: "تحميل الدليل (Markdown)",
     copy: "نسخ الدليل",
     agent: "نسخ للوكيل البرمجي",
@@ -19,11 +20,13 @@ const words = {
     keys: "مفاتيح API",
     limits: "حدود الخدمة",
     analytics: "الإحصائيات",
-    agentIntro: "نفّذ هذا الدليل داخل Backend الخدمة الحالية. افحص البنية والمصادقة أولاً، وحافظ على التصميم والبيانات. استخدم المتغيرات السرية الموجودة فقط ولا تخترع مفاتيح أو تضعها في الكود. لا تفعّل وسائط غير متاحة أو تتجاوز الحصص. اختبر ببيانات اصطناعية دون استهلاك مدفوع غير مصرح به، واذكر ما لم تتحقق منه.",
+    agentIntro:
+      "نفّذ هذا الدليل داخل Backend الخدمة الحالية. افحص البنية والمصادقة أولاً، وحافظ على التصميم والبيانات. استخدم المتغيرات السرية الموجودة فقط ولا تخترع مفاتيح أو تضعها في الكود. لا تفعّل وسائط غير متاحة أو تتجاوز الحصص. اختبر ببيانات اصطناعية دون استهلاك مدفوع غير مصرح به، واذكر ما لم تتحقق منه.",
   },
   en: {
     title: "Engine integration guide",
-    intro: "For administrators and developers: from app credentials to integration tests and usage tracking.",
+    intro:
+      "For administrators and developers: from app credentials to integration tests and usage tracking.",
     download: "Download guide (Markdown)",
     copy: "Copy guide",
     agent: "Copy for coding agent",
@@ -34,7 +37,8 @@ const words = {
     keys: "API Keys",
     limits: "Service Limits",
     analytics: "Analytics",
-    agentIntro: "Implement this guide in the existing app backend. Inspect the architecture and authentication first; preserve the design and data. Use configured secret variables only. Never invent credentials or embed them in code. Do not enable unavailable modalities or bypass quotas. Test with synthetic fixtures without unauthorized paid usage and report anything not verified.",
+    agentIntro:
+      "Implement this guide in the existing app backend. Inspect the architecture and authentication first; preserve the design and data. Use configured secret variables only. Never invent credentials or embed them in code. Do not enable unavailable modalities or bypass quotas. Test with synthetic fixtures without unauthorized paid usage and report anything not verified.",
   },
 };
 
@@ -44,9 +48,7 @@ function markdown(locale: Present["locale"]) {
     const item = section[locale];
     const body = ["## " + item.title, ...item.paragraphs];
     if ("code" in section)
-      body.push(
-        "```" + section.language + "\n" + section.code + "\n```",
-      );
+      body.push("```" + section.language + "\n" + section.code + "\n```");
     return body.join("\n\n");
   });
   return ["# " + w.title, w.intro, ...sections].join("\n\n") + "\n";
