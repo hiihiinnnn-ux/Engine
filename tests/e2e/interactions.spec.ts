@@ -60,6 +60,23 @@ test("service limits work in both languages and keep developer views scoped", as
   await expect(
     page.getByText("Unavailable", { exact: true }).first(),
   ).toBeVisible();
+  const selected = page.getByRole("group", { name: "Selected limits" });
+  await selected.getByLabel("PNG images", { exact: true }).check();
+  await selected
+    .getByLabel("TXT and text-based PDF", { exact: true })
+    .check();
+  await update("Approve and save limits");
+  await expect(
+    selected.getByLabel("PNG images", { exact: true }),
+  ).toBeChecked();
+  await expect(
+    selected.getByLabel("TXT and text-based PDF", { exact: true }),
+  ).toBeChecked();
+  await selected.getByLabel("PNG images", { exact: true }).uncheck();
+  await selected
+    .getByLabel("TXT and text-based PDF", { exact: true })
+    .uncheck();
+  await update("Save limits");
   await page
     .locator("summary")
     .filter({ hasText: /^Administrator limits and approvals$/ })
