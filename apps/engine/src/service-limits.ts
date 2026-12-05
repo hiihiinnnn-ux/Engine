@@ -332,11 +332,10 @@ export function serviceLimitRoutes(
         ceiling = structuredClone(state.envelope);
         ceiling.capabilities.image ||= selected.capabilities.image;
         ceiling.capabilities.document ||= selected.capabilities.document;
-        for (const key of limitNames)
-          ceiling.limits[key] = Math.max(
-            ceiling.limits[key],
-            selected.limits[key],
-          );
+        for (const key of limitNames) {
+          const current = ceiling.limits[key];
+          ceiling.limits[key] = Math.max(current, selected.limits[key]);
+        }
         defaults = intersectPolicies(defaults, ceiling);
         validateApproved(state.host, ceiling, defaults);
       }
@@ -348,11 +347,19 @@ export function serviceLimitRoutes(
       });
       if (expands) {
         await mirrorCeiling(tx, id, ceiling.limits);
-        await logPolicy(tx, request.id, actor.id, id, "SERVICE_POLICY_CEILING", {
+        const metadata = {
           old: snapshot(state),
           new: saved,
           source: "admin_direct_save",
-        });
+        };
+        await logPolicy(
+          tx,
+          request.id,
+          actor.id,
+          id,
+          "SERVICE_POLICY_CEILING",
+          metadata,
+        );
       }
       await logPolicy(tx, request.id, actor.id, id, "SERVICE_POLICY_SELECTED", {
         old: snapshot(state),
