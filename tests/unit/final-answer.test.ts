@@ -9,15 +9,14 @@ function collect(parts: string[]) {
 
 it("removes private reasoning at every possible chunk boundary", () => {
   const input = "<think>private fixture</think>مرحباً! 2 < 3.";
-  for (let i = 0; i <= input.length; i++)
-    expect(collect([input.slice(0, i), input.slice(i)])).toBe(
-      "مرحباً! 2 < 3.",
-    );
+  for (let i = 0; i <= input.length; i++) {
+    const parts = [input.slice(0, i), input.slice(i)];
+    expect(collect(parts)).toBe("مرحباً! 2 < 3.");
+  }
   expect(collect(Array.from(input))).toBe("مرحباً! 2 < 3.");
   expect(collect(["A<THINKING>private</thinking>B"])).toBe("AB");
-  expect(collect(["<think>outer<think>inner</think>outer</think>OK"])).toBe(
-    "OK",
-  );
+  const nested = "<think>outer<think>inner</think>outer</think>OK";
+  expect(collect([nested])).toBe("OK");
 });
 
 it("never emits a leading unstructured thinking preamble", () => {
