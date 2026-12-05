@@ -47,6 +47,11 @@ const copy = {
     reset: "استعادة الحدود المعتمدة",
     request: "طلب الموافقة",
     save: "حفظ الحدود",
+    approveSave: "اعتماد الحدود وتطبيقها",
+    adminExpand: "سيُعتمد السقف المطلوب ويُطبّق فور الحفظ.",
+    appPaused:
+      "وصول التطبيق للمحرّك متوقف. فعّله من التطبيقات المصغّرة بعد مراجعة القيود.",
+    providerUnavailable: "المزوّد غير المتاح لا يتفعّل بمجرد الحفظ.",
     profile: "ملف استخدام الخدمة",
     defaults: "الحدود الافتراضية المعتمدة",
     admin: "الموافقات والحدود الإدارية",
@@ -122,6 +127,13 @@ const copy = {
     reset: "Reset to approved defaults",
     request: "Request approval",
     save: "Save limits",
+    approveSave: "Approve and save limits",
+    adminExpand:
+      "Saving approves the required ceiling for this app and applies the limits.",
+    appPaused:
+      "Engine access is off for this app. Enable it in Mini applications after reviewing the limits.",
+    providerUnavailable:
+      "Saving does not activate a media provider that is unavailable on the server.",
     profile: "Service profile",
     defaults: "Approved defaults",
     admin: "Administrator limits and approvals",
@@ -194,6 +206,7 @@ type Index = {
 type Detail = {
   id: string;
   name: string;
+  appEnabled: boolean;
   profile: Profile;
   revision: number;
   host: Policy;
@@ -367,6 +380,9 @@ function PolicyEditor({
   const [memberIds, setMembers] = useState(detail.memberIds);
   const [busy, setBusy] = useState(false);
   const enabled = detail.effective.capabilities;
+  const mediaUnavailable =
+    (detail.selected.capabilities.image && !detail.available.image) ||
+    (detail.selected.capabilities.document && !detail.available.document);
   const canSave =
     policySchema.safeParse(selected).success &&
     fitsPolicy(selected, detail.host);
@@ -434,6 +450,10 @@ function PolicyEditor({
           </strong>
           <p>{w.days}</p>
         </div>
+        {!detail.appEnabled && <p className="service-notice">{w.appPaused}</p>}
+        {mediaUnavailable && (
+          <p className="service-notice">{w.providerUnavailable}</p>
+        )}
         <p className="service-notice">{w.upstream}</p>
       </section>
       <section className="panel">
@@ -452,12 +472,12 @@ function PolicyEditor({
             <button
               type="button"
               className="primary"
-              disabled={!canSave || !within}
+              disabled={!canSave || (!index.admin && !within)}
               onClick={() =>
                 submit("", "PUT", { action: "save", policy: selected })
               }
             >
-              {w.save}
+              {index.admin && !within ? w.approveSave : w.save}
             </button>
             {!index.admin && (
               <button
@@ -479,7 +499,11 @@ function PolicyEditor({
               {w.reset}
             </button>
           </div>
-          {!within && <p className="service-notice">{w.needReview}</p>}
+          {!within && (
+            <p className="service-notice">
+              {index.admin ? w.adminExpand : w.needReview}
+            </p>
+          )}
           <details className="service-details">
             <summary>
               {w.recommendation} · {w.profiles[detail.profile]}

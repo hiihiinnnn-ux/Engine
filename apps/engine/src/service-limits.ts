@@ -15,6 +15,7 @@ import { ApiError, appId, parse } from "../../../packages/contracts/src/index";
 import {
   fitsPolicy,
   intersectPolicies,
+  limitNames,
   policySchema,
   profileSchema,
 } from "../../../packages/contracts/src/service-limits";
@@ -291,6 +292,7 @@ export function serviceLimitRoutes(
       return {
         id,
         name: app.name,
+        appEnabled: app.enabled && app.sourceStatus === "ACTIVE",
         ...state,
         activity,
         recommendation: recommendPolicy(state.profile, state, activity),
@@ -319,12 +321,46 @@ export function serviceLimitRoutes(
           : update.action === "reset"
             ? intersectPolicies(state.defaults, state.envelope)
             : recommendPolicy(state.profile, state, await metrics(tx, id));
-      if (!fitsPolicy(selected, state.envelope))
-        throw new ApiError(409, "POLICY_APPROVAL_REQUIRED");
+      let ceiling = state.ceiling;
+      let defaults = state.defaults;
+      const expands = !fitsPolicy(selected, state.envelope);
+      if (expands) {
+        if (actor.role !== "ADMIN" || update.action !== "save")
+          throw new ApiError(409, "POLICY_APPROVAL_REQUIRED");
+        if (!fitsPolicy(selected, state.host))
+          throw new ApiError(400, "POLICY_OUTSIDE_HARD_CAP");
+        ceiling = structuredClone(state.envelope);
+        ceiling.capabilities.image ||= selected.capabilities.image;
+        ceiling.capabilities.document ||= selected.capabilities.document;
+        for (const key of limitNames) {
+          const current = ceiling.limits[key];
+          ceiling.limits[key] = Math.max(current, selected.limits[key]);
+        }
+        defaults = intersectPolicies(defaults, ceiling);
+        validateApproved(state.host, ceiling, defaults);
+      }
       const saved = await savePolicy(tx, id, state, {
         ...snapshot(state),
+        ceiling,
+        defaults,
         selected,
       });
+      if (expands) {
+        await mirrorCeiling(tx, id, ceiling.limits);
+        const metadata = {
+          old: snapshot(state),
+          new: saved,
+          source: "admin_direct_save",
+        };
+        await logPolicy(
+          tx,
+          request.id,
+          actor.id,
+          id,
+          "SERVICE_POLICY_CEILING",
+          metadata,
+        );
+      }
       await logPolicy(tx, request.id, actor.id, id, "SERVICE_POLICY_SELECTED", {
         old: snapshot(state),
         new: saved,
