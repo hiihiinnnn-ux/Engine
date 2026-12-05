@@ -308,6 +308,63 @@ test("motion, chart tooltips, copy feedback and route transitions work across in
   ).toBe(true);
 });
 
+test("mobile navigation closes on outside taps and Escape", async ({
+  page,
+  isMobile,
+}) => {
+  if (!isMobile) await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByLabel("اللغة", { exact: true }).selectOption("en");
+  await page.getByLabel("Email", { exact: true }).fill("admin@fixture.test");
+  await page.getByLabel("Password", { exact: true }).fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const sidebar = page.locator("#dashboard-sidebar");
+
+  for (const locale of ["en", "ar"]) {
+    if (locale === "ar")
+      await page.getByLabel("Language", { exact: true }).selectOption("ar");
+    const menu = page.getByRole("button", {
+      name: locale === "en" ? "Menu" : "القائمة",
+      exact: true,
+    });
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await menu.click();
+    await expect(sidebar).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await sidebar.locator(".sidebar-brand").click();
+    await expect(sidebar).toBeVisible();
+
+    const bounds = await sidebar.boundingBox();
+    const content = await page.locator(".content").boundingBox();
+    if (!bounds || !content) throw new Error("Missing dashboard layout");
+    const x =
+      locale === "en" ? content.x + content.width - 5 : content.x + 5;
+    const y = Math.max(content.y, bounds.y) + 8;
+    expect(x < bounds.x || x > bounds.x + bounds.width).toBe(true);
+    if (isMobile) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    await expect(sidebar).toBeHidden();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+
+    await menu.click();
+    await page.keyboard.press("Escape");
+    await expect(sidebar).toBeHidden();
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await menu.click();
+    await expect(sidebar).toBeHidden();
+  }
+
+  const menu = page.getByRole("button", { name: "القائمة", exact: true });
+  await menu.click();
+  await sidebar.getByRole("link", { name: "وثائق الربط" }).click();
+  await expect(
+    page.getByRole("heading", { name: "وثائق الربط", exact: true }),
+  ).toBeVisible();
+  await expect(sidebar).toBeHidden();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+});
+
 test("reduced motion preserves visible keyboard focus", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
