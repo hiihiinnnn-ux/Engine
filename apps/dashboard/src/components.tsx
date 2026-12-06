@@ -328,6 +328,7 @@ export function Pagination({
 type Log = {
   requestId: string;
   appId: string;
+  appName?: string;
   userId: string;
   cost: string | null;
   outcome: string;
@@ -353,12 +354,18 @@ export type AnalyticsData = Pager & {
   chart: { day: string; requests: string; cost: string | null }[];
   applications: {
     appId: string;
+    appName?: string;
     failures: number;
     _count: { _all: number };
     _sum: UsageSums;
     _avg: { latencyMs: number | null; firstTokenMs: number | null };
   }[];
-  users: { appId: string; userId: string; _count: { userId: number } }[];
+  users: {
+    appId: string;
+    appName?: string;
+    userId: string;
+    _count: { userId: number };
+  }[];
   logs: Log[];
   active: number;
   pending: number;
@@ -585,7 +592,7 @@ export function Usage({ data, t, locale }: Present & { data: AnalyticsData }) {
           columns={[t.user, t.application, t.requests]}
           rows={data.users.map((row) => [
             <bdi key="u">{row.userId}</bdi>,
-            <bdi key="a">{row.appId}</bdi>,
+            <bdi key="a">{row.appName || row.appId}</bdi>,
             num(row._count.userId, locale),
           ])}
           empty={t.empty}
@@ -605,7 +612,7 @@ export function Usage({ data, t, locale }: Present & { data: AnalyticsData }) {
             t.ttft,
           ]}
           rows={data.applications.map((row) => [
-            <bdi key="a">{row.appId}</bdi>,
+            <bdi key="a">{row.appName || row.appId}</bdi>,
             num(row._count._all, locale),
             usd(row._sum.cost, locale, true),
             num(row._sum.inputTokens, locale),
@@ -651,7 +658,7 @@ export function UsageLogs({
         ]}
         rows={data.logs.map((row) => [
           date(row.createdAt, locale),
-          <bdi key="a">{row.appId}</bdi>,
+          <bdi key="a">{row.appName || row.appId}</bdi>,
           <bdi key="u">{row.userId}</bdi>,
           <Pill key="r" good={row.outcome === "SUCCESS"}>
             {row.outcome === "SUCCESS" ? t.successful : row.outcome}
