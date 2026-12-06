@@ -364,6 +364,59 @@ test("mobile navigation closes on outside taps and Escape", async ({
   await expect(menu).toHaveAttribute("aria-expanded", "false");
 });
 
+test("usage tables show the registry name instead of the app ID", async ({
+  page,
+  isMobile,
+}) => {
+  await page.route("**/api/control/analytics?**", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const identity = { appId: "sample", appName: "ملخصجي" };
+    await route.fulfill({
+      response,
+      json: {
+        ...data,
+        applications: [
+          {
+            ...identity,
+            failures: 0,
+            _count: { _all: 1 },
+            _sum: { cost: "900000", inputTokens: 10, outputTokens: 2 },
+            _avg: { latencyMs: 100, firstTokenMs: 50 },
+          },
+        ],
+        users: [{ ...identity, userId: "fixture", _count: { userId: 1 } }],
+        logs: [
+          {
+            ...identity,
+            requestId: "fixture-request",
+            userId: "fixture",
+            createdAt: "2026-12-05T12:00:00Z",
+            outcome: "SUCCESS",
+            cost: "900000",
+            latencyMs: 100,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByLabel("اللغة", { exact: true }).selectOption("en");
+  await page.getByLabel("Email", { exact: true }).fill("admin@fixture.test");
+  await page.getByLabel("Password", { exact: true }).fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const namedCells = page.getByRole("cell", { name: "ملخصجي", exact: true });
+  const idCells = page.getByRole("cell", { name: "sample", exact: true });
+  await expect(namedCells).toHaveCount(3);
+  await expect(idCells).toHaveCount(0);
+  await navigate(page, "Analytics", isMobile);
+  await expect(namedCells).toHaveCount(3);
+  await expect(idCells).toHaveCount(0);
+  await page.getByLabel("Language", { exact: true }).selectOption("ar");
+  await expect(namedCells).toHaveCount(3);
+  await expect(idCells).toHaveCount(0);
+});
+
 test("reduced motion preserves visible keyboard focus", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
