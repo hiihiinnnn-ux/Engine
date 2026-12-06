@@ -110,6 +110,18 @@ export async function analytics(
     _count: true,
   });
   const errorCounts = new Map(errors.map((row) => [row.appId, row._count]));
+  const appIds = [
+    ...new Set([...applications, ...users, ...logs].map((row) => row.appId)),
+  ];
+  const names = new Map(
+    (
+      await db.miniApp.findMany({
+        where: { id: { in: appIds } },
+        select: { id: true, name: true },
+      })
+    ).map((app) => [app.id, app.name]),
+  );
+  const appName = (id: string) => names.get(id) || id;
   const limit = budget?.limit ?? config.MONTHLY_BUDGET_USD;
   const spent = budget?.spent ?? 0n;
   const reserved = budget?.reserved ?? 0n;
@@ -120,10 +132,11 @@ export async function analytics(
     chart,
     applications: applications.map((row) => ({
       ...row,
+      appName: appName(row.appId),
       failures: errorCounts.get(row.appId) ?? 0,
     })),
-    users,
-    logs,
+    users: users.map((row) => ({ ...row, appName: appName(row.appId) })),
+    logs: logs.map((row) => ({ ...row, appName: appName(row.appId) })),
     active,
     pending,
     budget: {
