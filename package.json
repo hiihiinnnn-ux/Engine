@@ -49,6 +49,5 @@
   },
   "prisma": {
     "schema": "packages/database/prisma/schema.prisma"
-  },
-  "type": "module"
+  }
 }
