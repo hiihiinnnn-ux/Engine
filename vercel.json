@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm db:generate",
+  "outputDirectory": "public",
+  "regions": ["fra1"],
+  "functions": {
+    "api/engine.ts": {
+      "maxDuration": 300,
+      "includeFiles": "{apps/engine/src/pdf-worker.mjs,node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/engine"
+    }
+  ]
+}
