@@ -8,8 +8,13 @@
   "functions": {
     "api/engine.ts": {
       "maxDuration": 300,
-      "includeFiles": "{apps/engine/src/pdf-worker.mjs,node_modules/.prisma/client/**}"
+      "includeFiles": "{apps/engine/src/pdf-worker.mjs,node_modules/.pnpm/@prisma+client*/node_modules/.prisma/client/**}"
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/engine" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/engine"
+    }
+  ]
 }
