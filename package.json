@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.34.9",
   "engines": {
-    "node": ">=24 <27"
+    "node": "24.x"
   },
   "scripts": {
     "build": "npm run db:generate && npm run typecheck && npm --prefix apps/dashboard run build",
@@ -49,5 +49,6 @@
   },
   "prisma": {
     "schema": "packages/database/prisma/schema.prisma"
-  }
+  },
+  "type": "module"
 }
